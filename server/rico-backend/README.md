@@ -141,7 +141,7 @@ Needed once:
 1. MongoDB Atlas → Network Access allows `0.0.0.0/0`: the free plan has no address of its own. The database password is then the only lock, so make it long.
 2. `mivoksa.tech` verified in Resend, or login codes are not delivered.
 3. Render → New → Blueprint → this repository. It asks for the keys: `MONGODB_URI`, `OWNER_EMAIL`, `OWNER_PASSWORD`, `RESEND_API_KEY`, `GROQ_API_KEY`, `GOOGLE_PLACES_API_KEY`. `SESSION_SECRET` is generated. Any other variable from the table above is added under the service's Environment tab.
-4. In the domain's DNS: a `CNAME` from `app` to the service's `….onrender.com` name. In Cloudflare keep it **DNS only**: proxying adds a hop in front of the one `trust proxy` in `main.ts` expects.
+4. In the domain's DNS: a `CNAME` from `app` to the service's `….onrender.com` name. In Cloudflare keep it **DNS only**, so Render can issue the certificate.
 5. The keep-awake Worker, on a free Cloudflare account: `cd cloudflare && npx wrangler@4 deploy`.
 
 Limits of the free plan: 512 MB of memory, and 750 running hours a month for the whole Render workspace. One service that never sleeps uses up to 744, so a second free service in the same workspace would get both suspended before the month ends.

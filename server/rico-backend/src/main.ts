@@ -5,13 +5,13 @@ import session from 'express-session';
 import MongoStore from 'connect-mongo';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { TRUSTED_PROXIES } from './common/utils/trusted-proxies';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  // One reverse-proxy hop, Render's — needed so req.ip / rate-limiting see the
-  // real client IP, not the proxy's.
-  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  // So req.ip / rate-limiting see the real client IP, not a proxy's.
+  app.getHttpAdapter().getInstance().set('trust proxy', TRUSTED_PROXIES);
 
   const mongoUri = process.env.MONGODB_URI;
   const SESSION_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000; // 1 year

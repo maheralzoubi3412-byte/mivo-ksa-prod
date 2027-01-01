@@ -12,8 +12,8 @@ function emailKey(req: Request): string {
 
 // Two independent caps on a login: by IP (catches broad abuse) and by the
 // target email (catches someone repeatedly hitting one address — harassment
-// vector, not just a cost concern). `app.set('trust proxy', 1)` in main.ts
-// makes req.ip reflect the real client IP behind Render's proxy.
+// vector, not just a cost concern). `trust proxy` in main.ts makes
+// req.ip reflect the real client IP behind Render's proxies.
 export const loginIpLimiter = rateLimit({
   store: new MongoRateLimitStore('loginIpLimiter'),
   passOnStoreError: true,
