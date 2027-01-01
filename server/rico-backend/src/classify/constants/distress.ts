@@ -10,7 +10,6 @@
 // الرسالة بعد normalizeArabic، فـ"بدي أموت" و"بدي اموت" و"بدي موت؟؟" و"تعبت
 // من حياتى" كلها صيغة وحدة. مرآة لـ _distressPattern في التطبيق
 // (lib/services/intent_service.dart) — تعديل هون غالباً إله أخ هناك.
-import { Brand } from '../../common/constants/brands';
 import { normalizeArabic } from '../../learning/constants/normalize';
 
 // "موت" بلا ألف مقبولة (هي الصيغة المنطوقة فعلاً) بشرط نهاية كلمة بعدها،
@@ -35,11 +34,5 @@ export function isDistress(message: string): boolean {
   return DISTRESS.test(collapseElongation(normalizeArabic(message)));
 }
 
-const SAUDI_DISTRESS_REPLY =
+export const SAUDI_DISTRESS_REPLY =
   'والله آسف إنك حاسّ كذا 🤍 تكلّم مع شخص تثق فيه أو مع دكتور، ولا تظل لحالك بهالإحساس. وإذا تبي أدلّك على أقرب عيادة أو مستشفى، قل لي وأنا أطلّع لك إياها.';
-const JORDANIAN_DISTRESS_REPLY =
-  'والله آسف إنك حاسس هيك 🤍 احكي مع حدا بتثق فيه أو مع دكتور، ولا تضل لحالك بهالإحساس. وإذا بدك أدلّك على أقرب عيادة أو مستشفى، احكيلي وأنا بطلّعلك إياها.';
-
-export function distressReplyFor(brand: Brand): string {
-  return brand.dialect === 'jordanian' ? JORDANIAN_DISTRESS_REPLY : SAUDI_DISTRESS_REPLY;
-}

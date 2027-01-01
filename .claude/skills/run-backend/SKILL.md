@@ -20,7 +20,7 @@ frontend server to start — build the client, then start Nest.
 3. **`.env` has no LLM key** (`OPENWEATHER_API_KEY` only). So `/classify`
    and `/compose` return `server_misconfigured`, and anything downstream of
    them — chat intents, the knowledge-gap capture that feeds the owner
-   dashboard's «تعليم ريكو» tab — produces nothing. Set `GROQ_API_KEY` in
+   dashboard's «تعليم MIVO» tab — produces nothing. Set `GROQ_API_KEY` in
    `.env` if the task needs them; otherwise seed the collections directly
    and say in your report that the data is seeded, not captured.
    `seed-learning-demo.mjs` next to this file does that for the learning

@@ -17,6 +17,7 @@ import { CustomerDocument } from '../customers/schemas/customer.schema';
 import { OrderNotifierService } from './order-notifier.service';
 import { ordersPauseState } from '../businesses/orders-pause.util';
 import { priceLabel } from '../common/constants/brands';
+import { checkUserText, TEXT_REJECTION_MESSAGES } from '../moderation/profanity';
 import { PriceCalcService } from '../pricing/price-calc.service';
 
 // Same wording as the Flutter Deal.typeLabel getter and the owner dashboard's
@@ -85,7 +86,7 @@ export class RequestsService implements OnModuleInit, OnModuleDestroy {
     if (this.sweepTimer) clearInterval(this.sweepTimer);
   }
 
-  async create(dto: CreateRequestDto, customer?: CustomerDocument, baseUrl = 'https://app.rico-go.com') {
+  async create(dto: CreateRequestDto, customer?: CustomerDocument, baseUrl = 'https://app.mivoksa.tech') {
     const business = await this.businessModel.findById(dto.businessId).lean();
     if (!business) throw new NotFoundException({ error: 'business_not_found' });
 
@@ -118,6 +119,13 @@ export class RequestsService implements OnModuleInit, OnModuleDestroy {
       if (existing) return this.createdAnswer(existing);
     }
 
+    // Read by the shop's staff, so the same filter as a professional's lead.
+    const customerNote = dto.note?.trim() || null;
+    const rejection = checkUserText(customerNote, { allowContact: true });
+    if (rejection) {
+      throw new BadRequestException({ error: rejection, message: TEXT_REJECTION_MESSAGES[rejection] });
+    }
+
     const items = await this.resolveItems(dto);
     const total = items.reduce((sum, item) => sum + (item.unitPrice ?? 0) * item.quantity, 0);
 
@@ -130,6 +138,7 @@ export class RequestsService implements OnModuleInit, OnModuleDestroy {
         customerPhone,
         items,
         total,
+        customerNote,
         clientRef,
       });
     } catch (e) {
@@ -152,6 +161,7 @@ export class RequestsService implements OnModuleInit, OnModuleDestroy {
         customerPhone,
         items,
         total,
+        customerNote,
         baseUrl,
         brand: dto.brand,
       })
@@ -160,8 +170,14 @@ export class RequestsService implements OnModuleInit, OnModuleDestroy {
     return this.createdAnswer(request);
   }
 
-  private createdAnswer(request: { _id: unknown; status: string; items: unknown[]; total: number }) {
-    return { requestId: request._id, status: request.status, itemCount: request.items.length, total: request.total };
+  private createdAnswer(request: { _id: unknown; status: string; items: unknown[]; total: number; customerNote?: string | null }) {
+    return {
+      requestId: request._id,
+      status: request.status,
+      itemCount: request.items.length,
+      total: request.total,
+      customerNote: request.customerNote ?? null,
+    };
   }
 
   /// The customer calls off their own order — only while the shop hasn't
@@ -183,9 +199,17 @@ export class RequestsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /// The customer rates an order they got. Only once the shop took it on —
-  /// a rating for an order nobody answered is a rating of Rico's timeout,
+  /// a rating for an order nobody answered is a rating of MIVO's timeout,
   /// not of the shop. Re-rating replaces the earlier verdict.
   async rate(id: string, customerId: string, stars: number, comment?: string) {
+    // A rating comment is published next to a shop's name, so it goes
+    // through the same filter as a business card's text. Stars alone are
+    // never refused — only the words.
+    const rejection = checkUserText(comment);
+    if (rejection) {
+      throw new BadRequestException({ error: rejection, message: TEXT_REJECTION_MESSAGES[rejection] });
+    }
+
     const request = await this.requestModel.findOne({ _id: id, customerId });
     if (!request) throw new NotFoundException({ error: 'request_not_found' });
     const stage = this.readStage(request);
@@ -366,6 +390,7 @@ export class RequestsService implements OnModuleInit, OnModuleDestroy {
         stage: this.readStage(r),
         cancelledBy: r.cancelledBy ?? null,
         vendorNote: r.vendorNote ?? null,
+        customerNote: r.customerNote ?? null,
         stageUpdatedAt: r.stageUpdatedAt ?? null,
         rating: r.rating ?? null,
         createdAt: r.createdAt,
@@ -400,6 +425,7 @@ export class RequestsService implements OnModuleInit, OnModuleDestroy {
         stage: this.readStage(r),
         cancelledBy: r.cancelledBy ?? null,
         vendorNote: r.vendorNote ?? null,
+        customerNote: r.customerNote ?? null,
         stageUpdatedAt: r.stageUpdatedAt ?? null,
         rating: r.rating ?? null,
         createdAt: r.createdAt,

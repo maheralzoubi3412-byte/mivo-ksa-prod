@@ -131,7 +131,7 @@ export class ScrapingService {
   }
 
   /// Replaces this source's previous deals rather than accumulating them: the
-  /// page is the truth, so an offer that has left it should leave Rico too.
+  /// page is the truth, so an offer that has left it should leave MIVO too.
   private async writeDeals(source: ScrapeSourceDocument, offers: ExtractedOffer[]): Promise<number> {
     const sourceRefPrefix = `${source._id}:`;
     await this.dealModel.deleteMany({ source: SCRAPED_SOURCE, sourceRef: { $regex: `^${sourceRefPrefix}` } });

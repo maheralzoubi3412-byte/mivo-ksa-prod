@@ -12,7 +12,7 @@ class WhereDto {
   @Max(180)
   lng: number;
 
-  // Picks the country Google searches in (ريكو → Saudi, تدلل → Jordan).
+  // Picks the country Google searches in (MIVO → Saudi).
   @IsOptional()
   @IsString()
   @Length(1, 30)

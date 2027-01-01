@@ -33,12 +33,18 @@ class BusinessCard extends StatelessWidget {
   /// هل هذي البطاقة هي المختارة حالياً؟ تُبرز بحافة بلون البطاقة.
   final bool selected;
 
+  /// الإبلاغ عن البطاقة. null في المعاينة وفي بطاقتي أنا — ما أحد يبلّغ عن
+  /// نفسه. شرط App Store رقم 1.2: لكل محتوى ينشره مستخدم وسيلة إبلاغ
+  /// ظاهرة من نفس المكان الذي يُعرض فيه.
+  final VoidCallback? onReport;
+
   const BusinessCard({
     super.key,
     required this.card,
     this.rank,
     this.onRequest,
     this.onEdit,
+    this.onReport,
     this.selected = false,
   });
 
@@ -100,25 +106,38 @@ class BusinessCard extends StatelessWidget {
                     const SizedBox(height: 10),
                     _CvButton(card: card),
                   ],
-                  if (onRequest != null || onEdit != null) ...[
+                  if (onRequest != null || onEdit != null || onReport != null) ...[
                     const SizedBox(height: 10),
                     const Divider(color: RicoColors.hairline, height: 1),
                     const SizedBox(height: 4),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: onEdit != null
-                          ? TextButton.icon(
-                              onPressed: onEdit,
-                              icon: const Icon(Icons.tune_rounded, size: 16),
-                              label: const Text('عدّل البطاقة'),
-                              style: _actionStyle,
-                            )
-                          : TextButton.icon(
-                              onPressed: onRequest,
-                              icon: const Icon(Icons.send_rounded, size: 16),
-                              label: const Text('أرسل له طلب'),
-                              style: _actionStyle,
-                            ),
+                    Row(
+                      children: [
+                        if (onEdit != null)
+                          TextButton.icon(
+                            onPressed: onEdit,
+                            icon: const Icon(Icons.tune_rounded, size: 16),
+                            label: const Text('عدّل البطاقة'),
+                            style: _actionStyle,
+                          )
+                        else if (onRequest != null)
+                          TextButton.icon(
+                            onPressed: onRequest,
+                            icon: const Icon(Icons.send_rounded, size: 16),
+                            label: const Text('أرسل له طلب'),
+                            style: _actionStyle,
+                          ),
+                        const Spacer(),
+                        // في الطرف المقابل لزر الطلب، وبلا نص: الإبلاغ لازم
+                        // يكون موجوداً دائماً وغير مزاحم للفعل الأساسي.
+                        if (onReport != null)
+                          IconButton(
+                            onPressed: onReport,
+                            icon: const Icon(Icons.flag_outlined, size: 17),
+                            tooltip: 'أبلغ عن البطاقة',
+                            visualDensity: VisualDensity.compact,
+                            style: IconButton.styleFrom(foregroundColor: RicoColors.inkFaint),
+                          ),
+                      ],
                     ),
                   ],
                 ],

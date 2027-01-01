@@ -1,4 +1,4 @@
-// Demo data for the owner dashboard's «تعليم ريكو» tab.
+// Demo data for the owner dashboard's «تعليم MIVO» tab.
 //
 // It fakes what ClassifyService.record() would have written if an LLM key
 // were configured — five unanswered questions and one pending proposal of
@@ -26,11 +26,11 @@ await lessons.deleteMany({});
 const now = new Date();
 const ago = (m) => new Date(now - m * 60000);
 const rows = [
-  { message: 'بدي حدا يصلّح لي البويلر', variants: ['بدي حدا يصلّح لي البويلر', 'بدي بويلرجي!!'], count: 7, dialect: 'jordanian', brands: ['tadallal'], lastSeenAt: ago(35) },
-  { message: 'وين ألاقي محل يعبّي غاز', variants: ['وين ألاقي محل يعبّي غاز'], count: 4, dialect: 'jordanian', brands: ['tadallal'], lastSeenAt: ago(190) },
+  { message: 'بدي حدا يصلّح لي البويلر', variants: ['بدي حدا يصلّح لي البويلر', 'بدي بويلرجي!!'], count: 7, dialect: 'saudi', brands: ['rico'], lastSeenAt: ago(35) },
+  { message: 'وين ألاقي محل يعبّي غاز', variants: ['وين ألاقي محل يعبّي غاز'], count: 4, dialect: 'saudi', brands: ['rico'], lastSeenAt: ago(190) },
   { message: 'أبغى أحد يركب لي ستلايت', variants: ['أبغى أحد يركب لي ستلايت'], count: 3, dialect: 'saudi', brands: ['rico'], lastSeenAt: ago(400) },
   { message: 'كم نتيجة مباراة الهلال اليوم', variants: ['كم نتيجة مباراة الهلال اليوم'], count: 5, dialect: 'saudi', brands: ['rico'], lastSeenAt: ago(70) },
-  { message: 'بدي إشي يسد الجوع بس مش مطعم', variants: ['بدي إشي يسد الجوع بس مش مطعم'], count: 2, dialect: 'jordanian', brands: ['tadallal'], lastSeenAt: ago(900) },
+  { message: 'بدي إشي يسد الجوع بس مش مطعم', variants: ['بدي إشي يسد الجوع بس مش مطعم'], count: 2, dialect: 'saudi', brands: ['rico'], lastSeenAt: ago(900) },
 ];
 
 const ids = [];
@@ -45,14 +45,14 @@ for (const r of rows) {
 
 // Three pending proposals — one of each kind a training run can produce.
 const pending = [
-  { kind: 'profession', message: 'بدي حدا يصلّح لي البويلر', dialect: 'jordanian', intents: [], reply: null,
+  { kind: 'profession', message: 'بدي حدا يصلّح لي البويلر', dialect: 'saudi', intents: [], reply: null,
     profession: { slug: 'boiler_technician', label: 'فني بويلرات وسخانات', group: 'maintenance', aliases: ['بويلر', 'بويلرجي', 'سخان مركزي'] },
     note: 'تكرر ٧ مرات وما في مهنة بالقائمة تغطي صيانة البويلرات.', gapIds: [ids[0]], coverage: 1 },
-  { kind: 'example', message: 'بدي إشي يسد الجوع بس مش مطعم', dialect: 'jordanian',
+  { kind: 'example', message: 'بدي إشي يسد الجوع بس مش مطعم', dialect: 'saudi',
     intents: [{ kind: 'place', category: 'bakery', rank: 'nearest', brandHint: null, customTag: null, label: null, referencedPosition: null, profession: null }],
     reply: null, note: 'جوع + رفض المطعم = مخبز، مش سؤال توضيح.', gapIds: [ids[4]], coverage: 1 },
   { kind: 'skip', message: 'أخبار رياضية', dialect: 'any', intents: [], reply: null, profession: null,
-    note: 'نتائج المباريات خارج نطاق ريكو تماماً.', gapIds: [ids[3]], coverage: 1 },
+    note: 'نتائج المباريات خارج نطاق MIVO تماماً.', gapIds: [ids[3]], coverage: 1 },
 ];
 
 for (const p of pending) {

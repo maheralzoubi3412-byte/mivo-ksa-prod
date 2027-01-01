@@ -4,17 +4,17 @@ import { errorMessage, CATEGORY_LABELS } from './api';
 const GAP_STATUS_LABELS = {
   open: 'بانتظار حل',
   proposed: 'فيه اقتراح',
-  taught: 'اتعلّمه ريكو',
+  taught: 'اتعلّمه MIVO',
   ignored: 'متجاهَل',
 };
 
 const KIND_LABELS = {
   example: 'مثال تعليمي',
   profession: 'مهنة جديدة',
-  skip: 'خارج نطاق ريكو',
+  skip: 'خارج نطاق MIVO',
 };
 
-const DIALECT_LABELS = { any: 'كل اللهجات', saudi: 'سعودي', jordanian: 'أردني' };
+const DIALECT_LABELS = { any: 'كل اللهجات', saudi: 'سعودي' };
 
 // أسباب فشل جولة التدريب، بلغة صاحب اللوحة. الأكواد جاية من LlmService
 // عبر TrainingRun.error — عرضها خام («server_misconfigured») بيخلّي المالك
@@ -54,9 +54,9 @@ function describeIntent(intent) {
 }
 
 /**
- * المالك يكتب جواب ريكو بنفسه: رد نصي، أو بحث عن نوع مكان.
+ * المالك يكتب جواب MIVO بنفسه: رد نصي، أو بحث عن نوع مكان.
  *
- * للاقتراح اللي النموذج سمّاه «خارج نطاق ريكو» بس المالك عارف شو لازم
+ * للاقتراح اللي النموذج سمّاه «خارج نطاق MIVO» بس المالك عارف شو لازم
  * ينقال، وللسؤال اللي بالقائمة مباشرة بدون ما يستنى جولة تدريب.
  */
 function TeachForm({ id, initialMessage, busy, onSubmit, onCancel }) {
@@ -84,11 +84,11 @@ function TeachForm({ id, initialMessage, busy, onSubmit, onCancel }) {
       <div className="row" style={{ gap: 16, marginTop: 10 }}>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0 }}>
           <input type="radio" name={`mode-${id}`} checked={mode === 'reply'} onChange={() => setMode('reply')} />
-          ريكو يرد بنص
+          MIVO يرد بنص
         </label>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0 }}>
           <input type="radio" name={`mode-${id}`} checked={mode === 'search'} onChange={() => setMode('search')} />
-          ريكو يدوّر على مكان
+          MIVO يدوّر على مكان
         </label>
       </div>
 
@@ -104,7 +104,7 @@ function TeachForm({ id, initialMessage, busy, onSubmit, onCancel }) {
             onChange={(e) => setReply(e.target.value)}
           />
           <p className="note" style={{ marginTop: 6 }}>
-            قصير، بلهجة الزبون، وآخره دعوة يطلب من ريكو. ولا تقول إن ريكو بيوصّل أو بياخذ مصاري — المحل هو اللي بيرتّب.
+            قصير، بلهجة الزبون، وآخره دعوة يطلب من MIVO. ولا تقول إن MIVO بيوصّل أو بياخذ مصاري — المحل هو اللي بيرتّب.
           </p>
         </>
       ) : (
@@ -124,7 +124,7 @@ function TeachForm({ id, initialMessage, busy, onSubmit, onCancel }) {
       )}
 
       <div className="actions">
-        <button type="button" disabled={busy || !ready} onClick={submit}>علّمها لريكو</button>
+        <button type="button" disabled={busy || !ready} onClick={submit}>علّمها لـMIVO</button>
         <button className="secondary" type="button" disabled={busy} onClick={onCancel}>إلغاء</button>
       </div>
     </div>
@@ -140,14 +140,14 @@ function timeAgo(iso) {
 }
 
 /**
- * شو ما فهمه ريكو، وشو تعلّمه منه.
+ * شو ما فهمه MIVO، وشو تعلّمه منه.
  *
- * ريكو ما ينعمله fine-tune — يشتغل ببرومبت وقوائم. فـ"التدريب" هنا: كل
+ * MIVO ما ينعمله fine-tune — يشتغل ببرومبت وقوائم. فـ"التدريب" هنا: كل
  * فترة يقرأ الأسئلة اللي فشل فيها، ويقترح لكل وحدة حلاً (مثال تعليمي،
  * مهنة جديدة، أو "هذا خارج نطاقي")، والمالك يوافق بضغطة — والدرس ينزرع
- * ببرومبت ريكو خلال ثوانٍ، على الجوالات المنصّبة أصلاً وبلا إصدار جديد.
+ * ببرومبت MIVO خلال ثوانٍ، على الجوالات المنصّبة أصلاً وبلا إصدار جديد.
  *
- * الموافقة يدوية بالقصد: البرومبت صوت ريكو عند كل مستخدم، ومثال غلط
+ * الموافقة يدوية بالقصد: البرومبت صوت MIVO عند كل مستخدم، ومثال غلط
  * يعلّمه يرد غلط على الكل.
  */
 export default function LearningPanel({ authedFetch }) {
@@ -224,7 +224,7 @@ export default function LearningPanel({ authedFetch }) {
       type: run.error ? 'error' : 'success',
       text: run.error
         ? `فشلت الجولة — ${UPSTREAM_STATUS_ERRORS[run.errorStatus] || RUN_ERRORS[run.error] || run.error}`
-        : `قرأ ريكو ${run.gapsConsidered} سؤال وطلع منها ${run.proposalsCreated} اقتراح.`,
+        : `قرأ MIVO ${run.gapsConsidered} سؤال وطلع منها ${run.proposalsCreated} اقتراح.`,
     });
   }
 
@@ -240,7 +240,7 @@ export default function LearningPanel({ authedFetch }) {
             ? `أُضيفت «${lesson.profession?.label}» لقائمة المهن — صارت قابلة للبحث بالتطبيق على طول.`
             : lesson.kind === 'skip'
               ? 'تمام — هالأسئلة ما رح تظهر بالطابور مرة ثانية.'
-              : 'اتعلّمها ريكو — صارت ببرومبته من هلأ، بلا إصدار جديد.',
+              : 'اتعلّمها MIVO — صارت ببرومبته من هلأ، بلا إصدار جديد.',
       });
     }
   }
@@ -250,7 +250,7 @@ export default function LearningPanel({ authedFetch }) {
     const approved = await post(`/owner/learning/lessons/${lesson._id}/approve`, { ...body, kind: 'example' });
     if (approved) {
       setTeaching(null);
-      setMessage({ type: 'success', text: 'اتعلّمها ريكو بجوابك — صارت ببرومبته من هلأ، بلا إصدار جديد.' });
+      setMessage({ type: 'success', text: 'اتعلّمها MIVO بجوابك — صارت ببرومبته من هلأ، بلا إصدار جديد.' });
     }
   }
 
@@ -259,7 +259,7 @@ export default function LearningPanel({ authedFetch }) {
     const lesson = await post(`/owner/learning/gaps/${gap._id}/teach`, body);
     if (lesson) {
       setTeaching(null);
-      setMessage({ type: 'success', text: 'اتعلّمها ريكو — صارت ببرومبته من هلأ، بلا إصدار جديد.' });
+      setMessage({ type: 'success', text: 'اتعلّمها MIVO — صارت ببرومبته من هلأ، بلا إصدار جديد.' });
     }
   }
 
@@ -284,7 +284,7 @@ export default function LearningPanel({ authedFetch }) {
       <div className="stat-grid">
         <div className="stat-card">
           <div className="stat-value">{stats?.openAsks ?? '—'}</div>
-          <div className="stat-label">سؤال ما فهمه ريكو، لسا بلا حل</div>
+          <div className="stat-label">سؤال ما فهمه MIVO، لسا بلا حل</div>
         </div>
         <div className="stat-card">
           <div className="stat-value">{proposals?.length ?? '—'}</div>
@@ -294,7 +294,7 @@ export default function LearningPanel({ authedFetch }) {
           <div className="stat-value">
             {stats ? `${stats.approvedExamples}/${stats.promptCapacity}` : '—'}
           </div>
-          <div className="stat-label">درس فعّال ببرومبت ريكو</div>
+          <div className="stat-label">درس فعّال ببرومبت MIVO</div>
         </div>
         <div className="stat-card">
           <div className="stat-value" style={{ fontSize: 17 }}>{timeAgo(stats?.lastRun?.createdAt)}</div>
@@ -305,14 +305,14 @@ export default function LearningPanel({ authedFetch }) {
       <div className="owner-wide-card">
         <div className="owner-toolbar" style={{ marginBottom: 0 }}>
           <div>
-            <h1 style={{ fontSize: 17, margin: 0 }}>تدريب ريكو</h1>
+            <h1 style={{ fontSize: 17, margin: 0 }}>تدريب MIVO</h1>
             <p className="note" style={{ marginTop: 8 }}>
-              ريكو يقرأ الأسئلة اللي فشل فيها ويقترح لكل وحدة حلاً. ما شي بيوصل مستخدماً قبل موافقتك — ولمّا
+              MIVO يقرأ الأسئلة اللي فشل فيها ويقترح لكل وحدة حلاً. ما شي بيوصل مستخدماً قبل موافقتك — ولمّا
               توافق، الدرس يصير ببرومبته خلال ثواني، على الجوالات المنصّبة أصلاً وبلا إصدار جديد.
             </p>
           </div>
           <button type="button" disabled={busy} onClick={train}>
-            {busy ? 'شغّال...' : 'درّب ريكو الآن'}
+            {busy ? 'شغّال...' : 'درّب MIVO الآن'}
           </button>
         </div>
         {message && <p className={`status ${message.type}`}>{message.text}</p>}
@@ -322,7 +322,7 @@ export default function LearningPanel({ authedFetch }) {
         <h1 style={{ fontSize: 17 }}>اقتراحات بانتظار موافقتك ({proposals?.length ?? 0})</h1>
         {proposals === null && <p className="note">جاري التحميل...</p>}
         {proposals?.length === 0 && (
-          <p className="note">ما في اقتراحات. اضغط «درّب ريكو الآن» إذا كان في أسئلة بانتظار حل.</p>
+          <p className="note">ما في اقتراحات. اضغط «درّب MIVO الآن» إذا كان في أسئلة بانتظار حل.</p>
         )}
 
         {proposals?.map((lesson) => (
@@ -350,7 +350,7 @@ export default function LearningPanel({ authedFetch }) {
 
                 {lesson.intents?.length > 0 ? (
                   <p style={{ fontSize: 14, marginTop: 10 }}>
-                    <strong>ريكو رح يرد بـ:</strong>{' '}
+                    <strong>MIVO رح يرد بـ:</strong>{' '}
                     {lesson.intents.map((i, n) => (
                       <span key={n} style={{ marginInlineEnd: 10 }}>{describeIntent(i)}</span>
                     ))}
@@ -387,7 +387,7 @@ export default function LearningPanel({ authedFetch }) {
                     <br />
                   </>
                 )}
-                «تجاهلها» معناها: لا تعرض هالأسئلة عليّ مرة ثانية. إذا بتعرف شو لازم ريكو يرد، اضغط «علّمه جواب».
+                «تجاهلها» معناها: لا تعرض هالأسئلة عليّ مرة ثانية. إذا بتعرف شو لازم MIVO يرد، اضغط «علّمه جواب».
               </p>
             )}
 
@@ -403,7 +403,7 @@ export default function LearningPanel({ authedFetch }) {
 
             <div className="actions">
               <button type="button" disabled={busy} onClick={() => approve(lesson)}>
-                {lesson.kind === 'profession' ? 'أضف المهنة' : lesson.kind === 'skip' ? 'تجاهلها' : 'علّمها لريكو'}
+                {lesson.kind === 'profession' ? 'أضف المهنة' : lesson.kind === 'skip' ? 'تجاهلها' : 'علّمها لـMIVO'}
               </button>
               {teaching !== lesson._id && (
                 <button className="secondary" type="button" disabled={busy} onClick={() => setTeaching(lesson._id)}>
@@ -425,7 +425,7 @@ export default function LearningPanel({ authedFetch }) {
 
       <div className="owner-wide-card">
         <div className="owner-toolbar">
-          <h1 style={{ fontSize: 17, margin: 0 }}>الأسئلة اللي ما فهمها ريكو ({gapTotal})</h1>
+          <h1 style={{ fontSize: 17, margin: 0 }}>الأسئلة اللي ما فهمها MIVO ({gapTotal})</h1>
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               placeholder="دوّر بالأسئلة..."
@@ -462,6 +462,11 @@ export default function LearningPanel({ authedFetch }) {
                 <tr key={gap._id}>
                   <td>
                     {gap.message}
+                    {gap.sources?.includes('misread') && (
+                      <span className="badge rejected" style={{ marginInlineStart: 6 }} title={`انفهم على إنه: ${gap.ricoReply}`}>
+                        انفهم غلط
+                      </span>
+                    )}
                     {gap.sources?.includes('simulated') && (
                       <span
                         className="badge pending_review"
@@ -533,11 +538,11 @@ export default function LearningPanel({ authedFetch }) {
       </div>
 
       <div className="owner-wide-card">
-        <h1 style={{ fontSize: 17 }}>دروس ريكو الفعّالة ({taught.length})</h1>
+        <h1 style={{ fontSize: 17 }}>دروس MIVO الفعّالة ({taught.length})</h1>
         <p className="note" style={{ marginTop: 0 }}>
-          هاي الأمثلة موجودة ببرومبت ريكو هلأ. سحب أي وحدة يشيلها من البرومبت فوراً.
+          هاي الأمثلة موجودة ببرومبت MIVO هلأ. سحب أي وحدة يشيلها من البرومبت فوراً.
         </p>
-        {taught.length === 0 && <p className="note">ما تعلّم ريكو ولا درس بعد.</p>}
+        {taught.length === 0 && <p className="note">ما تعلّم MIVO ولا درس بعد.</p>}
         {taught.length > 0 && (
           <table>
             <thead>

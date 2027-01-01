@@ -247,7 +247,7 @@ class _EmptyState extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
             child: Text(
-              'اسأل ريكو عن أي شي تبغاه، وأول ما تطلب من محل بيظهر طلبك هنا.',
+              'اسأل MIVO عن أي شي تبغاه، وأول ما تطلب من محل بيظهر طلبك هنا.',
               textAlign: TextAlign.center,
               style: RicoText.caption.copyWith(height: 1.7),
             ),

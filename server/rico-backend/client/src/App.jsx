@@ -22,6 +22,11 @@ function App() {
         <Route path="/owner/set-password" element={<SetPassword loginPath="/owner/login" />} />
         <Route path="/owner/dashboard" element={<OwnerDashboard />} />
         <Route path="/directory" element={<BusinessDirectory />} />
+        {/*
+          /privacy و/terms لا تمرّان من هنا: الخادم يصيّرهما HTML كاملاً
+          (src/legal/) لأن زاحف المتجر لا يشغّل JavaScript، فكان يرى قشرة
+          فارغة ويرفض الإصدار. النص مصدره الوحيد صار server/src/legal/.
+        */}
 
         {/* /vendor و /owner بلا مسار فرعي كانا يفتحان صفحة بيضاء — الخادم
             يرد بالقشرة و200، وما في <Route> يطابقهما. نوجّههما لصفحة الدخول

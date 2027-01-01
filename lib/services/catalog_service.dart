@@ -93,7 +93,7 @@ class CatalogService {
   ///
   /// [categorySlug] بس لو سمّى العميل نوع محل — بدونها تُقارن كل المحلات
   /// اللي تبيعه، لأن الجبنة تنباع بالبقالة والمخبز والمحمصة.
-  Future<List<PriceComparison>> comparePrices({
+  Future<PriceComparisonResult> comparePrices({
     required List<RequestedItem> items,
     required double lat,
     required double lng,
@@ -106,7 +106,7 @@ class CatalogService {
             Uri.parse('$_baseUrl/orders/compare'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
-              'items': items.map((i) => {'name': i.name}).toList(),
+              'items': items.map((i) => {'name': i.name, 'quantity': i.quantity}).toList(),
               'lat': lat,
               'lng': lng,
               if (categorySlug != null) 'categorySlug': categorySlug,
@@ -123,9 +123,7 @@ class CatalogService {
 
     try {
       final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-      return ((data['comparisons'] as List?) ?? [])
-          .map((c) => PriceComparison.fromJson(c as Map<String, dynamic>, baseUrl: _baseUrl))
-          .toList();
+      return PriceComparisonResult.fromJson(data, baseUrl: _baseUrl);
     } catch (_) {
       throw CatalogException('ما قدرت أقرأ الأسعار حالياً.');
     }

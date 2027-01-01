@@ -7,7 +7,7 @@ import { TrainingRun, TrainingRunDocument, TrainingRunSchema } from './schemas/t
 import { learnedExamplesBlock, lessonRegistry } from './constants/lessons.registry';
 import { ProfessionsService } from '../professionals/professions.service';
 
-// The whole point of the feature is a loop — a question Rico failed on
+// The whole point of the feature is a loop — a question MIVO failed on
 // becomes a row, a row becomes a lesson, a lesson becomes part of the prompt
 // — so this runs it against a real (in-memory) Mongo end to end rather than
 // asserting on mocked models.
@@ -21,8 +21,8 @@ describe('LearningService', () => {
   const created: any[] = [];
   const professions = { create: async (dto: any) => void created.push(dto) } as unknown as ProfessionsService;
 
-  const ask = (message: string, brand = 'tadallal') =>
-    service.record({ message, brand, dialect: brand === 'tadallal' ? 'jordanian' : 'saudi', ricoReply: 'ما فهمتك' });
+  const ask = (message: string, brand = 'rico') =>
+    service.record({ message, brand, dialect: 'saudi', ricoReply: 'ما فهمتك' });
 
   beforeAll(async () => {
     mongod = await MongoMemoryServer.create();
@@ -44,7 +44,7 @@ describe('LearningService', () => {
     await Promise.all([gapModel.deleteMany({}), lessonModel.deleteMany({}), runModel.deleteMany({})]);
   });
 
-  describe('recording what Rico missed', () => {
+  describe('recording what MIVO missed', () => {
     it('counts the same question asked twice as one row', async () => {
       await ask('بدي حدا يصلّح لي البويلر');
       await ask('بِدّي حدا يصلّح لي البويلر؟؟');
@@ -55,6 +55,15 @@ describe('LearningService', () => {
       expect(rows[0].status).toBe('open');
     });
 
+    it('reopens a taught question that is misread again', async () => {
+      await ask('بدي دهان');
+      await gapModel.updateMany({}, { status: 'taught' });
+      await ask('بدي دهان');
+      expect((await gapModel.findOne().lean())!.status).toBe('taught');
+      await service.record({ message: 'بدي دهان', brand: 'rico', dialect: 'jordanian', ricoReply: 'محل دهانات', source: 'misread' });
+      expect(await gapModel.findOne().lean()).toMatchObject({ status: 'open', ricoReply: 'محل دهانات' });
+    });
+
     it('keeps the phrasings people actually used', async () => {
       await ask('بدي بويلرجي');
       await ask('بدي بويلرجي!!');
@@ -63,12 +72,13 @@ describe('LearningService', () => {
       expect(items[0].variants).toEqual(expect.arrayContaining(['بدي بويلرجي', 'بدي بويلرجي!!']));
     });
 
-    it('records which brands hit it, so the lesson can be dialect-specific', async () => {
-      await ask('بدي بويلرجي', 'tadallal');
+    it('records each brand that hit it once', async () => {
+      await ask('بدي بويلرجي', 'rico');
+      await ask('بدي بويلرجي', 'other');
       await ask('بدي بويلرجي', 'rico');
 
       const row = await gapModel.findOne().lean();
-      expect(row!.brands.sort()).toEqual(['rico', 'tadallal']);
+      expect(row!.brands.sort()).toEqual(['other', 'rico']);
     });
 
     it('tells a simulated question from one a customer typed', async () => {
@@ -107,7 +117,7 @@ describe('LearningService', () => {
       lessonModel.create({
         kind: 'example',
         message: 'بدي إشي يسد الجوع',
-        dialect: 'jordanian',
+        dialect: 'saudi',
         intents: [{ kind: 'place', category: 'restaurant', rank: 'nearest' }],
         note: 'جوع = مطعم',
         ...over,
@@ -117,9 +127,7 @@ describe('LearningService', () => {
       const lesson = await pendingExample();
       await service.approve(String(lesson._id), 'owner@rico', {});
 
-      expect(learnedExamplesBlock('jordanian')).toContain('بدي إشي يسد الجوع');
-      // And only in that dialect — the phrasing is Jordanian.
-      expect(learnedExamplesBlock('saudi')).toBe('');
+      expect(learnedExamplesBlock('saudi')).toContain('بدي إشي يسد الجوع');
     });
 
     it('closes the gaps the lesson covers so they stop filling the queue', async () => {
@@ -133,7 +141,7 @@ describe('LearningService', () => {
 
     it('refuses an example whose intents do not survive the classifier rules', async () => {
       // A category nobody defined would be dropped at answer time, so an
-      // approval that let it through would promise a shape Rico never returns.
+      // approval that let it through would promise a shape MIVO never returns.
       const lesson = await pendingExample({ intents: [{ kind: 'place', category: 'مطعم فخم' }], reply: null });
       await expect(service.approve(String(lesson._id), 'owner@rico', {})).rejects.toThrow();
     });
@@ -142,7 +150,7 @@ describe('LearningService', () => {
       const lesson = await pendingExample();
       await service.approve(String(lesson._id), 'owner@rico', { message: 'جوعان وما بعرف وين أروح' });
 
-      expect(learnedExamplesBlock('jordanian')).toContain('جوعان وما بعرف وين أروح');
+      expect(learnedExamplesBlock('saudi')).toContain('جوعان وما بعرف وين أروح');
     });
 
     it('creates the trade when the lesson is a new profession', async () => {
@@ -207,7 +215,7 @@ describe('LearningService', () => {
     it('turns a skip proposal into the reply the owner wrote, about the real question', async () => {
       await ask('بتقدر تحجزلي موعد عند الدكتور؟');
       const gap = await gapModel.findOne().lean();
-      const skip = await lessonModel.create({ kind: 'skip', message: 'خارج نطاق ريكو', gapIds: [gap!._id] });
+      const skip = await lessonModel.create({ kind: 'skip', message: 'خارج نطاق MIVO', gapIds: [gap!._id] });
 
       const listed = await service.listLessons({ status: 'pending' } as any);
       expect(listed[0].gapMessages).toEqual(['بتقدر تحجزلي موعد عند الدكتور؟']);
@@ -218,7 +226,7 @@ describe('LearningService', () => {
       expect(lesson.kind).toBe('example');
       expect(lesson.message).toBe('بتقدر تحجزلي موعد عند الدكتور؟');
       expect(lesson.source).toBe('owner');
-      expect(learnedExamplesBlock('jordanian')).toContain('بلاقيلك أقرب عيادة');
+      expect(learnedExamplesBlock('saudi')).toContain('بلاقيلك أقرب عيادة');
       expect((await gapModel.findById(gap!._id).lean())!.status).toBe('taught');
     });
 
@@ -236,6 +244,30 @@ describe('LearningService', () => {
       expect((await gapModel.findById(gap!._id).lean())!.status).toBe('taught');
       // The model's proposal for the same question is withdrawn.
       expect((await lessonModel.findById(pending._id).lean())!.status).toBe('rejected');
+    });
+
+    // Questions recorded while MIVO still answered in another dialect are
+    // still in the queue, and the owner has to be able to clear them.
+    it('teaches a gap recorded in a dialect MIVO no longer answers in', async () => {
+      await service.record({ message: 'سؤال قديم', brand: 'retired', dialect: 'retired', ricoReply: '' });
+      const gap = await gapModel.findOne().lean();
+
+      const lesson = await service.teachGap(String(gap!._id), 'owner@rico', { reply: 'جواب المالك' });
+
+      expect(lesson.dialect).toBe('any');
+      expect(learnedExamplesBlock('saudi')).toContain('جواب المالك');
+    });
+
+    it.each(['approve', 'reject'] as const)('can still %s a lesson proposed in such a dialect', async (action) => {
+      const { insertedId } = await lessonModel.collection.insertOne({
+        kind: 'example', status: 'pending', message: 'سؤال قديم', dialect: 'retired', intents: [], reply: 'جواب', gapIds: [],
+      } as any);
+
+      if (action === 'approve') await service.approve(String(insertedId), 'owner@rico', {});
+      else await service.reject(String(insertedId), 'owner@rico');
+
+      expect((await lessonModel.findById(insertedId).lean())!.status).toBe(action === 'approve' ? 'approved' : 'rejected');
+      expect(learnedExamplesBlock('saudi').includes('سؤال قديم')).toBe(action === 'approve');
     });
 
     it('refuses an answer that teaches nothing', async () => {

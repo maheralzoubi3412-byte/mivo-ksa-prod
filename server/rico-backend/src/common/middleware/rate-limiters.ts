@@ -158,6 +158,19 @@ export const professionalRequestLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Reporting content is open to signed-out users — the person most likely to
+// see an abusive card is someone browsing without an account — so the IP cap
+// is the only thing standing between the moderation queue and a flood. Set
+// well above honest use: nobody reports twenty cards an hour by hand.
+export const reportLimiter = rateLimit({
+  store: new MongoRateLimitStore('reportLimiter'),
+  passOnStoreError: true,
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // Attaching a CV or a profile photo writes megabytes into Mongo per call. It
 // needs a verified account, so the risk is cost rather than abuse — capped
 // well above the handful of attempts someone makes while getting the photo
@@ -194,4 +207,20 @@ export const anonymousOrderLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skip: (req) => typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer '),
+});
+
+// Anyone may start a vote, and each one is a page on our domain.
+export const createVoteLimiter = rateLimit({
+  store: new MongoRateLimitStore('createVoteLimiter'),
+  passOnStoreError: true,
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+});
+
+// Friends in one house, or behind one mobile carrier, share an address.
+export const castVoteLimiter = rateLimit({
+  store: new MongoRateLimitStore('castVoteLimiter'),
+  passOnStoreError: true,
+  windowMs: 15 * 60 * 1000,
+  max: 200,
 });

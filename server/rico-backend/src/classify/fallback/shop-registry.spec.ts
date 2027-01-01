@@ -1,4 +1,4 @@
-// The registry is how the fallback learns the shops Rico actually has
+// The registry is how the fallback learns the shops MIVO actually has
 // (ShopNamesService fills it from the database). These lock in what it adds
 // — orders and searches by a shop's real name — and what it must not:
 // a generic or common name turning ordinary sentences into searches.

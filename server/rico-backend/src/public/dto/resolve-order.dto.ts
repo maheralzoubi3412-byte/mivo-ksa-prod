@@ -21,7 +21,7 @@ export class RequestedItemDto {
 // Then categorySlug + lat/lng stand in for the name and the service picks the
 // shop itself — see PublicService.findBusinessForItems.
 export class ResolveOrderDto {
-  // Set when the customer tapped one of the shops Rico offered. Wins over
+  // Set when the customer tapped one of the shops MIVO offered. Wins over
   // every other way of finding a shop: they chose it by hand.
   @IsOptional()
   @IsMongoId()

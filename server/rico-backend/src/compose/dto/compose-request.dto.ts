@@ -86,7 +86,8 @@ export class ComposeRequestDto {
 
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  // As many as /classify takes; the app sends both the same turns.
+  @ArrayMaxSize(20)
   @ValidateNested({ each: true })
   @Type(() => HistoryMessageDto)
   history?: HistoryMessageDto[];

@@ -23,10 +23,23 @@ class ChatMessage {
   /// ("الثاني") — و[placeSections] هو اللي يحدد شكل العرض.
   final List<PlaceSection>? placeSections;
   final List<Deal>? deals;
+
+  /// ليش أول نتيجة أول، من تجربة العميل معها. null = الترتيب العادي.
+  final String? pickReason;
+  /// تنبيه من ذاكرة العميل تحت الرد («عندك حساسية فستق…»). منفصل عن [text]
+  /// عشان ما ينبعت للخادم مع سياق المحادثة.
+  final String? privateNote;
+
+  /// كلام ما بيطلع من الجهاز: ما بينضاف لسياق التصنيف (حكى عن حساسيته مثلاً).
+  final bool onDeviceOnly;
   final bool isLoading;
   final DateTime timestamp;
   final String? actionLabel;
   final VoidCallback? onAction;
+
+  /// رسالة بينعاد إرسالها بضغطة — لبطاقة ما بترجع بعد إغلاق التطبيق (سلّة،
+  /// عروض). بتنحفظ مع المحادثة، بعكس [onAction].
+  final ({String label, String text})? again;
 
   /// النية المفهومة أثناء التحميل — تُستخدم لعرض بطاقة "فهمت طلبك" (وسوم)
   /// فوق فقاعة التحميل قبل وصول النتائج الفعلية، وبعد الاستبدال بالنتيجة
@@ -34,7 +47,7 @@ class ChatMessage {
   final QueryIntent? understandingIntent;
 
   /// يُستدعى عند الضغط على "اطلبه"/"عرض المنتجات والعروض" في نتيجة نشاط
-  /// حقيقي من قاعدة ريكو (source == 'rico') — يبدأ تصفّح منتجاته وعروضه
+  /// حقيقي من قاعدة MIVO (source == 'rico') — يبدأ تصفّح منتجاته وعروضه
   /// الفعلية عبر [requestFlow]. null لنتائج OSM الاحتياطية (لا يقابلها نشاط
   /// حقيقي بمنتجات فعلية).
   final void Function(PlaceResult place)? onOrder;
@@ -65,10 +78,21 @@ class ChatMessage {
   /// ضغط «اطلبه» على محل من المقارنة — تُجهّز سلّة بالصنف من هذا المحل.
   final void Function(PriceOffer offer)? onOrderOffer;
 
-  /// عروض من الإنترنت تحت عروض ريكو — تُفتح بالمتصفح، ما تنطلب من ريكو.
+  /// «قارن جبنة وحليب وخبز»: كم تكلّف القائمة كلها من محل واحد — فوق
+  /// [priceComparisons]، الأحسن أولاً.
+  final List<BasketOption>? priceBaskets;
+
+  /// كم يوفّر شراء كل صنف من أرخص محل عن أرخص سلّة كاملة، ومن كم محل.
+  final double? splitSaving;
+  final int splitShopCount;
+
+  /// ضغط «اطلب الكل» على سلّة محل من [priceBaskets].
+  final void Function(BasketOption basket)? onOrderBasket;
+
+  /// عروض من الإنترنت تحت عروض MIVO — تُفتح بالمتصفح، ما تنطلب من MIVO.
   final List<WebOffer>? webOffers;
 
-  /// أسعار أونلاين تحت مقارنة ريكو المحلية.
+  /// أسعار أونلاين تحت مقارنة MIVO المحلية.
   final List<WebPriceComparison>? webPrices;
 
   /// تدفّق تصفّح منتجات/عروض نشاط حقيقي واحد ثم تأكيد طلب تواصل حقيقي
@@ -106,9 +130,13 @@ class ChatMessage {
     this.places,
     this.placeSections,
     this.deals,
+    this.pickReason,
+    this.privateNote,
+    this.onDeviceOnly = false,
     this.isLoading = false,
     this.actionLabel,
     this.onAction,
+    this.again,
     this.understandingIntent,
     this.onOrder,
     this.onQuickReply,
@@ -119,6 +147,10 @@ class ChatMessage {
     this.busyShopId,
     this.priceComparisons,
     this.onOrderOffer,
+    this.priceBaskets,
+    this.splitSaving,
+    this.splitShopCount = 0,
+    this.onOrderBasket,
     this.webOffers,
     this.webPrices,
     this.requestFlow,
@@ -139,6 +171,9 @@ class ChatMessage {
     List<OrderSuggestion>? orderSuggestions,
     String? busyShopId,
     bool clearBusyShop = false,
+    String? privateNote,
+    String? actionLabel,
+    VoidCallback? onAction,
   }) {
     return ChatMessage(
       text: text ?? this.text,
@@ -146,9 +181,13 @@ class ChatMessage {
       places: places,
       placeSections: placeSections,
       deals: deals,
+      pickReason: pickReason,
+      privateNote: privateNote ?? this.privateNote,
+      onDeviceOnly: onDeviceOnly,
       isLoading: isLoading ?? this.isLoading,
-      actionLabel: actionLabel,
-      onAction: onAction,
+      actionLabel: actionLabel ?? this.actionLabel,
+      onAction: onAction ?? this.onAction,
+      again: again,
       understandingIntent: understandingIntent,
       onOrder: onOrder,
       onQuickReply: onQuickReply,
@@ -159,6 +198,10 @@ class ChatMessage {
       busyShopId: clearBusyShop ? null : (busyShopId ?? this.busyShopId),
       priceComparisons: priceComparisons,
       onOrderOffer: onOrderOffer,
+      priceBaskets: priceBaskets,
+      splitSaving: splitSaving,
+      splitShopCount: splitShopCount,
+      onOrderBasket: onOrderBasket,
       webOffers: webOffers,
       webPrices: webPrices,
       requestFlow: requestFlow ?? this.requestFlow,

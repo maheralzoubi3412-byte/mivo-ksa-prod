@@ -17,11 +17,20 @@ class PlaceResult {
   /// المواعيد، وnull لما ما يعرفها أحد. انظر [isOpenNow].
   final bool? serverOpenNow;
 
-  /// 'rico' إذا وصل نشاطاً حقيقياً من قاعدتنا (قابل لعرض كتالوج/طلب فعلي)،
-  /// أو 'google' إذا وصل من Google Places كنتيجة تكميلية بلا سجل نشاط تجاري
-  /// عندنا. يُستخدم لتفادي إرسال أحداث تتبّع أو تفعيل كتالوج/طلب بمعرّفات
-  /// لا تقابل نشاطاً تجارياً حقيقياً.
+  /// سعره ضمن اللي حدده العميل بهالبحث؟ null لما ما حدد، أو ما عنا أسعاره.
+  final bool? fitsBudget;
+
+  /// [ownSource] إذا وصل نشاطاً حقيقياً من قاعدتنا (قابل لعرض كتالوج/طلب
+  /// فعلي)، أو 'google' إذا وصل من Google Places كنتيجة تكميلية بلا سجل نشاط
+  /// تجاري عندنا. يُستخدم لتفادي إرسال أحداث تتبّع أو تفعيل كتالوج/طلب
+  /// بمعرّفات لا تقابل نشاطاً تجارياً حقيقياً. اقرأه عبر [isOurs].
   final String source;
+
+  /// قيمة [source] لنشاطٍ في قاعدتنا.
+  static const String ownSource = 'rico';
+
+  /// نشاطٌ حقيقي في قاعدتنا — وحده يفتح الكتالوج والطلب.
+  bool get isOurs => source == ownSource;
 
   /// رابط صورة المكان عبر خادمنا (لا رابط Google مباشر — مفتاح الصور يبقى
   /// على الخادم)، أو null إذا ما فيه صورة لهذا المكان. البطاقة ترسم رمز
@@ -47,6 +56,7 @@ class PlaceResult {
     this.rating,
     this.ratingCount,
     this.serverOpenNow,
+    this.fitsBudget,
     this.source = 'google',
     this.photoUrl,
     this.photoAttribution,
@@ -55,7 +65,7 @@ class PlaceResult {
 
   /// يبني عنصر مكان من استجابة الخادم (GET /search) — قد تحتوي بيانات سعر
   /// وتقييم حقيقية من قاعدتنا أو من Google Places حسب source.
-  /// [baseUrl] أصل خادم ريكو — الخادم يرسل مسار الصورة نسبياً (`/places/…`)
+  /// [baseUrl] أصل خادم MIVO — الخادم يرسل مسار الصورة نسبياً (`/places/…`)
   /// لا رابطاً كاملاً، عشان يشتغل نفس الرد محلياً وفي الإنتاج بلا ما يعرف
   /// الخادم عنوانه العام. الضم يصير هنا عند القراءة.
   factory PlaceResult.fromRicoApiJson(Map<String, dynamic> json, {String baseUrl = ''}) {
@@ -73,7 +83,8 @@ class PlaceResult {
       rating: (json['rating'] as num?)?.toDouble(),
       ratingCount: json['ratingCount'] as int?,
       serverOpenNow: json['openNow'] as bool?,
-      source: (json['source'] as String?) ?? 'rico',
+      fitsBudget: json['fitsBudget'] as bool?,
+      source: json['source'] as String? ?? ownSource,
       photoUrl: photoPath == null ? null : '$baseUrl$photoPath',
       photoAttribution: json['photoAttribution'] as String?,
       categorySlug: json['categorySlug'] as String?,
@@ -94,6 +105,7 @@ class PlaceResult {
       rating: rating,
       ratingCount: ratingCount,
       serverOpenNow: serverOpenNow,
+      fitsBudget: fitsBudget,
       source: source,
       photoUrl: photoUrl,
       photoAttribution: photoAttribution,

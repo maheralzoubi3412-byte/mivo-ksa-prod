@@ -4,11 +4,11 @@ import '../brand.dart';
 import '../models/web_offer.dart';
 import 'intent_service.dart';
 
-/// عروض وأسعار من الإنترنت (POST /web-offers/*) — قسم إضافي تحت عروض ريكو
+/// عروض وأسعار من الإنترنت (POST /web-offers/*) — قسم إضافي تحت عروض MIVO
 /// ومقارنته، لا بديل عنهما.
 ///
 /// ما يرمي استثناء أبداً: فشله (شبكة، سقف شهري، مفتاح ناقص) معناه إن القسم
-/// ما يطلع، وعروض ريكو نفسها تكفي جواباً. خطأ هنا ما يستاهل يخرّب ردّاً صحيحاً.
+/// ما يطلع، وعروض MIVO نفسها تكفي جواباً. خطأ هنا ما يستاهل يخرّب ردّاً صحيحاً.
 class WebOffersService {
   static const String _baseUrl = Brand.apiBaseUrl;
 

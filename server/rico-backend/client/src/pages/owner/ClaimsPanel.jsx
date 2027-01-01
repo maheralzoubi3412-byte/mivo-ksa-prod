@@ -29,7 +29,7 @@ export default function ClaimsPanel({ authedFetch }) {
   return (
     <div className="owner-wide-card">
       <h1 style={{ fontSize: 17 }}>طلبات ربط الأنشطة قيد المراجعة ({claims?.length ?? 0})</h1>
-      <p className="subtitle">طلبات ربط قدّمها صاحب نشاط بنفسه (وليس عبر دعوة من ريكو) — تحتاج مراجعتك قبل تفعيلها.</p>
+      <p className="subtitle">طلبات ربط قدّمها صاحب نشاط بنفسه (وليس عبر دعوة من MIVO) — تحتاج مراجعتك قبل تفعيلها.</p>
       {claims === null && <p className="note">جاري التحميل...</p>}
       {claims && claims.length === 0 && <p className="note">لا توجد طلبات قيد المراجعة حالياً.</p>}
       {claims && claims.length > 0 && (

@@ -54,26 +54,15 @@ describe('resolveProfession', () => {
     expect(resolveProfession('مواسير')).toBe('plumber');
   });
 
-  describe('words that mean a different trade per market', () => {
-    // Caught live: "بدي سمكري عندي تسريب مي بسرعة" from a Jordanian user
-    // resolved to `car_body` — a panel beater sent to a burst pipe. The
-    // catalogue is written in Saudi, where سمكري really is the car trade.
-    it('reads سمكري as a plumber for a Jordanian brand', () => {
-      expect(resolveProfession('سمكري', 'jordanian')).toBe('plumber');
-      expect(resolveProfession('سمكرجي', 'jordanian')).toBe('plumber');
-    });
+  // سمكري is a plumber in the Levant; the catalogue is written in Saudi,
+  // where it is the car trade.
+  it('reads سمكري as the car trade', () => {
+    expect(resolveProfession('سمكري')).toBe('car_body');
+    expect(resolveProfession('سمكري سيارات')).toBe('car_body');
+  });
 
-    it('keeps the Saudi meaning for a Saudi brand', () => {
-      expect(resolveProfession('سمكري', 'saudi')).toBe('car_body');
-      expect(resolveProfession('سمكري')).toBe('car_body');
-    });
-
-    // The override decides only the colliding word; everything else still
-    // goes through ordinary matching in either dialect.
-    it('leaves every other trade alone', () => {
-      expect(resolveProfession('دهان', 'jordanian')).toBe('painter');
-      expect(resolveProfession('كهربائي', 'jordanian')).toBe('electrician');
-      expect(resolveProfession('سمكري سيارات', 'jordanian')).toBe('car_body');
-    });
+  it('knows the other names people use for a trade', () => {
+    expect(resolveProfession('دهّين')).toBe('painter');
+    expect(resolveProfession('بلّيط')).toBe('tiler');
   });
 });

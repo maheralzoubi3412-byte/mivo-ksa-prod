@@ -87,6 +87,14 @@ export class ProfessionalProfile {
   // the profile and re-entering it later. Off means invisible to search.
   @Prop({ type: Boolean, default: true })
   isAvailable: boolean;
+
+  // Set by moderation, not by the professional: when enough different people
+  // report a card it leaves search immediately and stays out until someone
+  // clears the report from the owner dashboard. Separate from isAvailable so
+  // that a professional toggling themselves back on can't undo a takedown,
+  // and so the card comes back exactly as it was when it is cleared.
+  @Prop({ type: Date, default: null })
+  hiddenAt: Date | null;
 }
 
 export const ProfessionalProfileSchema = SchemaFactory.createForClass(ProfessionalProfile);

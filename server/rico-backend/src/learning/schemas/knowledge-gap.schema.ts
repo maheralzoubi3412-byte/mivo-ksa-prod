@@ -11,15 +11,15 @@ export type GapStatus = (typeof GAP_STATUSES)[number];
  * popular gap grows an unbounded array. */
 export const MAX_VARIANTS = 5;
 
-export const GAP_SOURCES = ['user', 'simulated'] as const;
+export const GAP_SOURCES = ['user', 'simulated', 'misread'] as const;
 export type GapSource = (typeof GAP_SOURCES)[number];
 
 /**
- * سؤال وصل ريكو وما طلعت منه نية مفهومة.
+ * سؤال وصل MIVO وما طلعت منه نية مفهومة.
  *
  * صف واحد لكل سؤال بعد التطبيع (normalizeArabic) — تكرار نفس السؤال يزيد
  * count ولا ينشئ صفاً جديداً، لأن اللي يهم المالك هو "شو أكثر إشي بينسأل
- * وريكو ما بيعرفه"، مش سجل كل رسالة.
+ * وMIVO ما بيعرفه"، مش سجل كل رسالة.
  *
  * ما ينحفظ هنا ولا معرّف مستخدم ولا موقع ولا سجل محادثة: هذا الجدول للتعلّم
  * من صياغة السؤال، والباقي بيانات ما إلها لزوم بهالشغلة.
@@ -38,15 +38,16 @@ export class KnowledgeGap {
   @Prop({ type: [String], default: [] })
   variants: string[];
 
-  /** Brand slugs that asked it — a gap only Jordanian users hit is taught in
-   * the Jordanian prompt. */
+  /** Brand slugs that asked it. */
   @Prop({ type: [String], default: [] })
   brands: string[];
 
   /** Who asked it: 'user' for a real customer, 'simulated' for the
    * persona agents in scripts/simulate-users.ts. Kept apart so the owner can
    * tell a question somebody actually typed from one an agent invented to
-   * probe Rico — both deserve a lesson, but only one is evidence of demand. */
+   * probe MIVO — both deserve a lesson, but only one is evidence of demand.
+   * 'misread' is a customer saying "مش هيك قصدي" to a confident answer, whose
+   * reading is then in ricoReply. */
   @Prop({ type: [String], default: [] })
   sources: string[];
 
@@ -60,7 +61,7 @@ export class KnowledgeGap {
   @Prop({ type: Date, default: () => new Date() })
   lastSeenAt: Date;
 
-  /** What Rico said back instead of an answer. Kept so the owner can see
+  /** What MIVO said back instead of an answer. Kept so the owner can see
    * whether the clarify reply at least made sense for this question. */
   @Prop({ type: String, default: '' })
   ricoReply: string;

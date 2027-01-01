@@ -72,6 +72,31 @@ describe('PublicService.resolveOrder', () => {
   const order = (placeName: string, items: { name: string; quantity?: number }[]) =>
     service.resolveOrder({ placeName, items });
 
+  it('sends a misspelled name to the shop spelled closest to it', async () => {
+    // Created first, so a plain score tie would have picked it.
+    await businessModel.deleteMany({});
+    const location = { type: 'Point', coordinates: [35.91, 31.95] };
+    await businessModel.create({ name: 'Maher', nameAr: 'مطعم ماهر', categorySlug: 'restaurant', location });
+    await businessModel.create({ name: 'Al Maher', nameAr: 'مطعم الماهر', categorySlug: 'restaurant', location });
+
+    expect((await order('مطعم الماهرر', [])).business?.name).toBe('مطعم الماهر');
+    expect((await order('مطعم ماهرر', [])).business?.name).toBe('مطعم ماهر');
+  });
+
+  it('finds a shop whose name is one letter off, and refuses to guess between two', async () => {
+    const location = { type: 'Point', coordinates: [35.91, 31.95] };
+    await businessModel.create({ name: 'Hashem', nameAr: 'مطعم هاشم', categorySlug: 'restaurant', location });
+    expect((await order('هاشن', [])).business?.name).toBe('مطعم هاشم');
+
+    await businessModel.create({ name: 'Hashel', nameAr: 'مطعم هاشل', categorySlug: 'restaurant', location });
+    expect((await order('هاشن', [])).business).toBeNull();
+  });
+
+  it('puts a misspelled dish in the basket', async () => {
+    const result = await order('مطعم الماهر', [{ name: 'شورما دجاج' }]);
+    expect(result.matched.map((m: any) => m.label)).toEqual(['شاورما دجاج صحن']);
+  });
+
   it('fills a basket from the exact phrasing in the example', async () => {
     const res = await order('مطعم الماهر', [{ name: 'كنافة نابلسية' }, { name: 'أرز بحليب' }]);
 

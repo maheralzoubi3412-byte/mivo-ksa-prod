@@ -76,7 +76,7 @@ describe('RequestsService baskets', () => {
     // Who gets emailed about an order is VendorService's spec's business.
     service = new RequestsService(requestModel, businessModel, productModel, dealModel, notifier as any);
 
-    const business = await makeBusiness({ name: 'Rico Mart', nameAr: 'ريكو مارت' });
+    const business = await makeBusiness({ name: 'MIVO Mart', nameAr: 'MIVO مارت' });
     businessId = String(business._id);
     tea = await productModel.create({
       businessId: business._id,
@@ -86,6 +86,16 @@ describe('RequestsService baskets', () => {
       imageUrl: '/products/images/aaaaaaaaaaaaaaaaaaaaaaaa',
     });
     dates = await productModel.create({ businessId: business._id, name: 'تمر', price: 25, finalPrice: 25 });
+  });
+
+  it("keeps the customer's note, echoes it back, and shows it to the shop", async () => {
+    const items = [{ itemType: 'product' as const, itemId: String(tea._id) }];
+    const result = await service.create({ businessId, items, note: '  عندي حساسية فستق ' }, customer);
+    expect(result.customerNote).toBe('عندي حساسية فستق');
+    expect((await service.findForBusinesses([businessId]))[0].customerNote).toBe('عندي حساسية فستق');
+
+    const plain = await service.create({ businessId, items }, customer);
+    expect(plain.customerNote).toBeNull();
   });
 
   it('records every line of a basket with a server-derived price and total', async () => {
@@ -215,7 +225,7 @@ describe('RequestsService baskets', () => {
       expect(orders[0].items[0].label).toBe('تمر'); // الأحدث أولاً
       expect(orders[0].total).toBe(50);
       expect(orders[1].items[0].label).toBe('شاي');
-      expect(orders.every((o) => o.businessName === 'ريكو مارت')).toBe(true);
+      expect(orders.every((o) => o.businessName === 'MIVO مارت')).toBe(true);
     });
 
     it('does not hand an anonymous order to a customer who shares its phone', async () => {
@@ -385,7 +395,7 @@ describe('RequestsService baskets', () => {
       await service.notifyWrite;
       const saved = await requestModel.findById(requestId).lean();
       expect(saved).toMatchObject({ stage: 'cancelled', cancelledBy: 'timeout' });
-      expect(stageNotices[0]).toMatchObject({ stage: 'cancelled', cancelledBy: 'timeout', shopName: 'ريكو مارت' });
+      expect(stageNotices[0]).toMatchObject({ stage: 'cancelled', cancelledBy: 'timeout', shopName: 'MIVO مارت' });
     });
 
     it('leaves a fresh order, and one the shop already confirmed, alone', async () => {

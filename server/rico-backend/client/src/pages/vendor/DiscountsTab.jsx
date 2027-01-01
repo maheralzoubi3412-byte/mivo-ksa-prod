@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Percent } from 'lucide-react';
 import { DISCOUNT_TYPES } from './api';
+import { priceText } from '../../currency';
 
 const emptyDiscountForm = () => ({ productId: '', type: 'percentage', value: '', startDate: '', endDate: '' });
 
@@ -133,7 +134,7 @@ export default function DiscountsTab({ authedFetch, activeClaims, activeBusiness
                 {discounts.map((d) => (
                   <div key={d._id} className="flex items-center justify-between bg-surface-container rounded-2xl px-4 py-3">
                     <span className="text-sm font-semibold">
-                      {d.type === 'percentage' ? `${d.value}٪` : `${d.value} ر.س`}
+                      {d.type === 'percentage' ? `${d.value}٪` : priceText(d.value)}
                     </span>
                     <div className="flex items-center gap-2">
                       <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${d.isActive ? 'bg-primary/10 text-primary' : 'bg-surface-container-highest text-on-surface-variant'}`}>

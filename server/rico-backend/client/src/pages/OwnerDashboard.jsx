@@ -12,16 +12,18 @@ import ProfessionsPanel from './owner/ProfessionsPanel';
 import LearningPanel from './owner/LearningPanel';
 import StaffPanel from './owner/StaffPanel';
 import AuditLogPanel from './owner/AuditLogPanel';
+import ReportsPanel from './owner/ReportsPanel';
 
 const BASE_TABS = [
   { id: 'businesses', label: 'الأنشطة التجارية' },
   { id: 'claims', label: 'طلبات الربط' },
+  { id: 'reports', label: 'بلاغات المحتوى' },
   { id: 'dealsQueue', label: 'العروض قيد المراجعة' },
   { id: 'analytics', label: 'التحليلات' },
   { id: 'vendors', label: 'أصحاب الأنشطة' },
   { id: 'sourcing', label: 'إضافة بيانات' },
   { id: 'professions', label: 'المهن' },
-  { id: 'learning', label: 'تعليم ريكو' },
+  { id: 'learning', label: 'تعليم MIVO' },
   { id: 'auditLog', label: 'سجل النشاطات' },
 ];
 const OWNER_ONLY_TAB = { id: 'staff', label: 'الفريق' };
@@ -129,6 +131,7 @@ export default function OwnerDashboard() {
           <BusinessDetail authedFetch={authedFetch} businessId={nav.businessId} onBack={backToList} />
         )}
         {nav.tab === 'claims' && <ClaimsPanel authedFetch={authedFetch} />}
+        {nav.tab === 'reports' && <ReportsPanel authedFetch={authedFetch} />}
         {nav.tab === 'dealsQueue' && <DealsQueuePanel authedFetch={authedFetch} />}
         {nav.tab === 'analytics' && <AnalyticsPanel authedFetch={authedFetch} />}
         {nav.tab === 'vendors' && !nav.accountId && (

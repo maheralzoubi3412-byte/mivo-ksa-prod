@@ -8,7 +8,7 @@ import { PushSubscription, PushSubscriptionDocument, PushSubscriptionSchema } fr
 describe('VAPID', () => {
   it('signs a JWT the push service can verify with the public key', () => {
     const keys = generateVapidKeys();
-    const header = vapidAuthorization('https://fcm.googleapis.com/fcm/send/abc', keys, 'https://app.rico-go.com');
+    const header = vapidAuthorization('https://fcm.googleapis.com/fcm/send/abc', keys, 'https://app.mivoksa.tech');
     const [, jwt, k] = /^vapid t=([^,]+), k=(.+)$/.exec(header)!;
     expect(k).toBe(keys.publicKey);
 

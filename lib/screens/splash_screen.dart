@@ -129,7 +129,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                     FadeTransition(
                       opacity: _textFade,
                       child: Text(
-                        'ريكو',
+                        'MIVO',
                         style: RicoText.display.copyWith(fontSize: 34, color: Colors.white),
                       ),
                     ),

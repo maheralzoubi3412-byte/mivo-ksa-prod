@@ -28,7 +28,6 @@ describe('web offer helpers', () => {
 
   it('names the city the customer is in, and none far from all of them', () => {
     expect(nearestCity(24.75, 46.7)).toBe('الرياض');
-    expect(nearestCity(31.96, 35.92)).toBe('عمّان');
     expect(nearestCity(22.5, 47.5)).toBeNull(); // the Empty Quarter
   });
 
@@ -249,14 +248,6 @@ describe('WebOffersService', () => {
     expect(res.comparisons[0].offers[0].delivery).toBe('توصيل مجاني');
   });
 
-  it('names the country with Amman, so Google does not read it as Oman', async () => {
-    serperReply = () => ({ organic: [] });
-
-    await service().findDeals({ lat: 31.95, lng: 35.91, brand: 'tadallal' });
-
-    expect(serperCalls[0].body).toMatchObject({ q: 'عروض اليوم عمّان الأردن', gl: 'jo' });
-  });
-
   it('shows each store once, however many places posted its flyer', async () => {
     serperReply = () => ({
       organic: [
@@ -297,12 +288,11 @@ describe('WebOffersService', () => {
     expect((await service().findDeals({ ...HERE, brand: 'rico' })).offers).toEqual([]);
   });
 
-  it('searches Jordan in dinars for تدلل', async () => {
-    serperReply = () => ({ shopping: [{ title: 'لبنة', source: 'سامح مول', link: 'https://sameh.jo/l', price: '1.95 د.أ' }] });
+  it('never shows a price in dinars as if it were riyals', async () => {
+    serperReply = () => ({ shopping: [{ title: 'لبنة', source: 'متجر', link: 'https://shop.example/l', price: '1.95 د.أ' }] });
 
-    const res = await service().findPrices({ lat: 31.95, lng: 35.91, brand: 'tadallal', items: [{ name: 'لبنة' }] });
+    const res = await service().findPrices({ ...HERE, brand: 'rico', items: [{ name: 'لبنة' }] });
 
-    expect(serperCalls[0].body.gl).toBe('jo');
-    expect(res.comparisons[0].offers[0]).toMatchObject({ price: 1.95, currency: 'JOD' });
+    expect(res.comparisons[0].offers).toEqual([]);
   });
 });

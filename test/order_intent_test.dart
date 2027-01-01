@@ -75,9 +75,9 @@ void main() {
     });
   });
 
-  // "بدي وصي من مطعم الماهر وجبة" — ريكو هو اللي اختار الصنف، فلازم السطر
+  // "بدي وصي من مطعم الماهر وجبة" — MIVO هو اللي اختار الصنف، فلازم السطر
   // يحمل سبب اختياره: سطر بسلّة العميل ما يعرف من وين جا هو سطر يراجعه بنفسه.
-  group('الصنف اللي اختاره ريكو', () {
+  group('الصنف اللي اختاره MIVO', () {
     ResolvedOrder pickedOrder(String? pickedBy) => ResolvedOrder.fromJson({
           'business': {'id': 'b1', 'name': 'مطعم الماهر'},
           'catalog': {'businessId': 'b1', 'businessName': 'مطعم الماهر', 'products': [], 'deals': []},
@@ -157,9 +157,9 @@ void main() {
         };
 
     test('تبني أسطر السلّة بروابط صور كاملة', () {
-      final resolved = ResolvedOrder.fromJson(payload(), baseUrl: 'https://app.rico-go.com');
+      final resolved = ResolvedOrder.fromJson(payload(), baseUrl: 'https://app.mivoksa.tech');
       expect(resolved.foundBusiness, isTrue);
-      expect(resolved.matched.single.imageUrl, 'https://app.rico-go.com/products/images/abc');
+      expect(resolved.matched.single.imageUrl, 'https://app.mivoksa.tech/products/images/abc');
       expect(resolved.matched.single.quantity, 2);
     });
 

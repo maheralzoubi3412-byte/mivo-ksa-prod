@@ -24,7 +24,7 @@ export interface Proposal {
 }
 
 /** Turns one model proposal into a lesson document, or null if it isn't
- * one Rico could act on. Same philosophy as validateIntent: drop the bad
+ * one MIVO could act on. Same philosophy as validateIntent: drop the bad
  * element, keep the run.
  *
  * `claimedMessages` is the real text of the gaps this proposal points at —
@@ -35,12 +35,12 @@ export interface Proposal {
  * been planted in the classifier prompt. */
 export function validateProposal(proposal: Proposal, claimedMessages: string[] = []): Partial<Lesson> | null {
   const note = typeof proposal?.note === 'string' ? proposal.note.trim().slice(0, 300) : '';
-  const dialect = ['any', 'saudi', 'jordanian'].includes(proposal?.dialect ?? '') ? proposal.dialect! : 'any';
+  const dialect = ['any', 'saudi'].includes(proposal?.dialect ?? '') ? proposal.dialect! : 'any';
   const message = typeof proposal?.message === 'string' ? proposal.message.trim().slice(0, 300) : '';
 
   if (proposal?.kind === 'skip') {
     // The message is only a label here — the gaps are what matters.
-    return { kind: 'skip', message: message || 'خارج نطاق ريكو', dialect, note, intents: [], reply: null };
+    return { kind: 'skip', message: message || 'خارج نطاق MIVO', dialect, note, intents: [], reply: null };
   }
 
   if (proposal?.kind === 'profession') {

@@ -17,6 +17,7 @@ import {
   refreshLongLived,
 } from './instagram-api.adapter';
 import { DEFAULT_OFFER_TTL_DAYS, INSTAGRAM_SOURCE, TOKEN_REFRESH_AFTER_DAYS } from './instagram.constants';
+import { MARKET_CURRENCY_CODE } from '../common/constants/brands';
 
 export interface ImportResult {
   postsRead: number;
@@ -147,7 +148,7 @@ export class InstagramService {
           descriptionAr: offer.descriptionAr,
           dealType: offer.dealType,
           value: offer.value,
-          currency: 'SAR',
+          currency: MARKET_CURRENCY_CODE,
           promoCode: offer.promoCode,
           startsAt: null,
           // The caption's own end date when it names one, otherwise a default

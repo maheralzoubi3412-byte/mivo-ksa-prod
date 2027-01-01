@@ -1,5 +1,5 @@
 /**
- * The lessons Rico has been taught, live in this process.
+ * The lessons MIVO has been taught, live in this process.
  *
  * Same shape and same reason as professions.registry: the approved examples
  * are rows the owner writes from the dashboard, and an example approved an
@@ -7,7 +7,7 @@
  * after the next deploy. ProfessionsService refreshes that registry after
  * every write; LearningService refreshes this one.
  *
- * Unlike professions there is no seed: a fresh install has taught Rico
+ * Unlike professions there is no seed: a fresh install has taught MIVO
  * nothing yet, and an empty block simply isn't added to the prompt.
  */
 
@@ -16,7 +16,7 @@ import { normalizeArabic } from './normalize';
 export interface LearnedExample {
   /** The customer phrasing, verbatim. */
   message: string;
-  /** 'any', 'saudi' or 'jordanian' — which prompt this belongs in. */
+  /** 'any' or 'saudi' — which prompt this belongs in. */
   dialect: string;
   /** The classifier output this phrasing should produce. */
   intents: Record<string, unknown>[];

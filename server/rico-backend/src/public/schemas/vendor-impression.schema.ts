@@ -3,7 +3,7 @@ import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type VendorImpressionDocument = HydratedDocument<VendorImpression>;
 
-// One row per time a vendor's card was shown to a Rico app user in a chat
+// One row per time a vendor's card was shown to a MIVO app user in a chat
 // response. Fire-and-forget from the client — no referential integrity
 // enforced against Business (a later-deleted business just stops
 // aggregating, which is fine for a lightweight event log like this).

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Eye, Inbox, Wallet, Clock, Package, ImageOff, PackageX, FolderX, Plus, CheckCircle2, Search } from 'lucide-react';
 import ImpressionsChart from '../owner/ImpressionsChart';
 import { REQUEST_STAGES } from './api';
+import { CURRENCY } from '../../currency';
 
 const RANGES = [7, 30, 90];
 
@@ -125,7 +126,7 @@ export default function OverviewTab({ authedFetch, me, activeClaims, profile, on
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold">نظرة عامة</h1>
-          <p className="text-on-surface-variant mt-1">أداء {activeClaims.length > 1 && !scope ? 'أنشطتك' : 'نشاطك'} على ريكو</p>
+          <p className="text-on-surface-variant mt-1">أداء {activeClaims.length > 1 && !scope ? 'أنشطتك' : 'نشاطك'} على MIVO</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {activeClaims.length > 1 && (
@@ -171,7 +172,7 @@ export default function OverviewTab({ authedFetch, me, activeClaims, profile, on
         />
         <StatTile
           icon={Wallet}
-          value={stats ? `${fmt(stats.requests.completedValue)} ر.س` : '—'}
+          value={stats ? `${fmt(stats.requests.completedValue)} ${CURRENCY}` : '—'}
           label="مبيعات مكتملة"
           hint="مجموع الطلبات المكتملة"
         />
@@ -186,7 +187,7 @@ export default function OverviewTab({ authedFetch, me, activeClaims, profile, on
       {stats && (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Card title="مرات الظهور يومياً" subtitle="كم مرة ظهر محلك أو عروضك في محادثات ريكو">
+            <Card title="مرات الظهور يومياً" subtitle="كم مرة ظهر محلك أو عروضك في محادثات MIVO">
               {stats.impressions.total > 0 ? (
                 <ImpressionsChart series={stats.impressions.daily} />
               ) : (
@@ -240,7 +241,7 @@ export default function OverviewTab({ authedFetch, me, activeClaims, profile, on
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Card
               title="طلبها عملاؤك وما لقوها عندك"
-              subtitle="أصناف سألوا عنها بالاسم في محادثة ريكو وما كانت بقائمتك"
+              subtitle="أصناف سألوا عنها بالاسم في محادثة MIVO وما كانت بقائمتك"
             >
               {stats.gaps.length === 0 ? (
                 <p className="text-sm text-on-surface-variant py-4 text-center flex items-center justify-center gap-2">

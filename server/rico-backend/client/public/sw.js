@@ -19,7 +19,7 @@ self.addEventListener('push', (event) => {
       } catch {
         // offline or signed out: the generic line still gets them to look
       }
-      await self.registration.showNotification('طلب جديد في ريكو', {
+      await self.registration.showNotification('طلب جديد في MIVO', {
         body,
         tag: 'rico-new-order',
         renotify: true,

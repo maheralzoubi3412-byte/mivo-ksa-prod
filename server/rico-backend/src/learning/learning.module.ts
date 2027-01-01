@@ -12,7 +12,7 @@ import { OwnerAuditModule } from '../owner-audit/owner-audit.module';
 import { ProfessionalsModule } from '../professionals/professionals.module';
 
 /**
- * ذاكرة ريكو عن اللي ما فهمه.
+ * ذاكرة MIVO عن اللي ما فهمه.
  *
  * يصدّر LearningService لأن ClassifyService هو اللي يكتب الفجوة لحظة
  * حدوثها — وهذا الاتجاه الوحيد بين الموديولين: التعلّم ما يستدعي المصنّف

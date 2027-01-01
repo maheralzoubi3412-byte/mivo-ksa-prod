@@ -6,7 +6,7 @@ import { RequireApp } from '../common/decorators/require-app.decorator';
 
 /// Owner-only, and manually triggered.
 ///
-/// There is no schedule and no discovery crawl: every page Rico reads was
+/// There is no schedule and no discovery crawl: every page MIVO reads was
 /// named by a person, and every run was started by one. That keeps the blast
 /// radius of a mistake to a single page, and means nobody can wake up to find
 /// the crawler has been working through a site all night.

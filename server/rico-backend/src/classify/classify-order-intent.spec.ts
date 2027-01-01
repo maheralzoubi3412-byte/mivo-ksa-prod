@@ -100,7 +100,7 @@ describe('validateIntent — order with no shop named', () => {
   });
 });
 
-// "شو المطاعم القريبة؟" then "بدي أطلب من التاني" — the shop is one Rico just
+// "شو المطاعم القريبة؟" then "بدي أطلب من التاني" — the shop is one MIVO just
 // listed, so its position is the whole answer to "from where".
 describe('validateIntent — order from a shop in the last list', () => {
   const order = (raw: any) => validateIntentForTest({ kind: 'order', ...raw });
@@ -139,10 +139,14 @@ describe('compare intent validation', () => {
   const compare = (over: Record<string, unknown> = {}) =>
     validateIntentForTest({ kind: 'compare', orderItems: [{ name: 'جبنة', quantity: 1 }], ...over });
 
-  it('keeps the products verbatim, one of each', () => {
-    const intent = compare({ orderItems: [{ name: 'جبنه بيضا', quantity: 3 }] });
+  it('keeps the products verbatim, with how many were asked for', () => {
+    // «قارن ٣ جبنة وحليب»: the basket totals and «اطلبه» use the quantity.
+    const intent = compare({ orderItems: [{ name: 'جبنه بيضا', quantity: 3 }, { name: 'حليب' }] });
     expect(intent).toMatchObject({ kind: 'compare', placeName: null, category: null, referencedPosition: null });
-    expect(intent!.orderItems).toEqual([{ name: 'جبنه بيضا', quantity: 1 }]);
+    expect(intent!.orderItems).toEqual([
+      { name: 'جبنه بيضا', quantity: 3 },
+      { name: 'حليب', quantity: 1 },
+    ]);
   });
 
   it('drops a comparison with nothing to compare', () => {

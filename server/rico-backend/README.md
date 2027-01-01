@@ -1,6 +1,6 @@
 # rico-backend
 
-NestJS + MongoDB backend for Rico: a local business discovery platform. Combines:
+NestJS + MongoDB backend for MIVO: a local business discovery platform. Combines:
 
 - A product-catalog MVP (`Business` → `Product` → `Discount`) with a rule-based, non-LLM query parser (category/attribute dictionaries + typo-tolerant fuzzy matching).
 - Everything the previous Express backend already had: geo search (`/search`) and nearby deals (`/deals`) with response shapes kept **byte-identical** to the old `rico-api`/`groq-proxy` Cloudflare Workers so the Flutter app only needs its base URLs updated — plus a vendor self-serve dashboard (email+password login, products/discounts/deals), place claims with owner moderation, and a platform-owner dashboard (business oversight, deal/claim moderation, Google Places sync, analytics, staff, audit log).
@@ -35,16 +35,16 @@ Copy `.env.example` to `.env` and fill in:
 | `OPENROUTER_CLASSIFY_MODELS` | no | comma-separated chain, priority order; OpenRouter fails over down it inside one request and bills whichever answered |
 | `OPENROUTER_COMPOSE_MODELS` | no | as above, separately — classification wants reasoning, composition wants speed |
 | `OPENROUTER_MODEL` | no | fallback when neither per-endpoint chain is set |
-| `LEARNING_TRAIN_INTERVAL_HOURS` | no | default `24`. How often Rico reads the questions it failed to answer and proposes lessons for them (owner dashboard → «تعليم ريكو»). `0` switches the schedule off and leaves the dashboard's button as the only trigger. The run uses the classifier's model chain |
+| `LEARNING_TRAIN_INTERVAL_HOURS` | no | default `24`. How often MIVO reads the questions it failed to answer and proposes lessons for them (owner dashboard → «تعليم MIVO»). `0` switches the schedule off and leaves the dashboard's button as the only trigger. The run uses the classifier's model chain |
 | `SHOP_NAMES_REFRESH_MINUTES` | no | default `15`. How often the keyword fallback reloads the names of every active shop and product from the database (`ShopNamesService`), so a shop added today is understood by name — "اطلبلي من قرية نجد…" — on the next refresh. `0` reads once at boot |
 | `INSTAGRAM_APP_ID` / `INSTAGRAM_APP_SECRET` | no | Meta app for vendor-authorised Instagram import. Needs App Review for `instagram_business_basic`. Unset disables the feature |
-| `INSTAGRAM_REDIRECT_URI` | no | must match the Meta app exactly, e.g. `https://app.rico-go.com/vendor/instagram/callback` |
+| `INSTAGRAM_REDIRECT_URI` | no | must match the Meta app exactly, e.g. `https://app.mivoksa.tech/vendor/instagram/callback` |
 | `SCRAPER_API_KEY` | no | ScraperAPI key for owner-triggered offer scraping. Unset disables it. Scraped deals are labelled «من موقع المتجر» in the app, rank below vendor deals, and expire after 3 days |
 | `SCRAPER_MONTHLY_CREDITS` | no | default `1000` (the free grant). Credits, not requests: plain page 1, JS rendering 10 |
 | `SCRAPER_COUNTRY_CODE` | no | default `sa` — a store shows different offers by region |
 | `OPENWEATHER_API_KEY` | no | classic Current Weather endpoint (60/min, 1M/month free, no card). Unset disables weather entirely — replies stop mentioning it and deals stop being reordered. Cached per ~11km cell for 20 min |
 | `RESEND_API_KEY` | no | if unset, vendor-invite / password-reset emails **and app-customer verification codes** are logged to the console instead of sent — the whole signup flow is testable locally without an email account |
-| `RESEND_FROM_EMAIL` | no | default `Rico <onboarding@resend.dev>` |
+| `RESEND_FROM_EMAIL` | no | default `MIVO <onboarding@resend.dev>` |
 
 ## Run locally
 
@@ -134,11 +134,17 @@ Orders are read by `order-parser.ts`, edits to a basket already in the conversat
 
 ## Deploy (Render)
 
-One web service running the combined API + static self-serve/admin dashboard (`client/`, built into `client/dist` and served same-origin):
+`https://app.mivoksa.tech` is one free Render web service running this server: API, `/owner`, `/vendor`, legal pages and all. Its settings are in `render.yaml` at the root of the repository, and every push to `main` deploys.
 
-- **Build command:** `npm run build` (runs `nest build`, then builds the Vite client — `--include=dev` is required because Render sets `NODE_ENV=production` during the build step, which would otherwise skip `vite`, a devDependency)
-- **Start command:** `npm start`
-- Set all env vars above in the Render dashboard.
+Needed once:
+
+1. MongoDB Atlas → Network Access allows `0.0.0.0/0`: the free plan has no address of its own. The database password is then the only lock, so make it long.
+2. `mivoksa.tech` verified in Resend, or login codes are not delivered.
+3. Render → New → Blueprint → this repository. It asks for the keys: `MONGODB_URI`, `OWNER_EMAIL`, `OWNER_PASSWORD`, `RESEND_API_KEY`, `GROQ_API_KEY`, `GOOGLE_PLACES_API_KEY`. `SESSION_SECRET` is generated. Any other variable from the table above is added under the service's Environment tab.
+4. In the domain's DNS: a `CNAME` from `app` to the service's `….onrender.com` name. In Cloudflare keep it **DNS only**: proxying adds a hop in front of the one `trust proxy` in `main.ts` expects.
+5. The keep-awake Worker, on a free Cloudflare account: `cd cloudflare && npx wrangler@4 deploy`.
+
+Limits of the free plan: 512 MB of memory, and 750 running hours a month for the whole Render workspace. One service that never sleeps uses up to 744, so a second free service in the same workspace would get both suspended before the month ends.
 
 ## Notable design decisions
 

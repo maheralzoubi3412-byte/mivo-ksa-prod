@@ -90,7 +90,7 @@ export default function OrdersPauseControl({ authedFetch, claim, onChanged, comp
         <div className={`absolute z-40 mt-2 w-72 bg-surface-container-lowest rounded-2xl shadow-xl border border-outline-variant p-4 space-y-3 ${compact ? 'end-0' : 'start-0'}`}>
           <p className="text-sm font-bold">إيقاف الطلبات مؤقتاً</p>
           <p className="text-xs text-on-surface-variant">
-            محلك يضل ظاهر في ريكو، بس العملاء ما يقدروا يطلبوا منه لحد ما تفتح.
+            محلك يضل ظاهر في MIVO، بس العملاء ما يقدروا يطلبوا منه لحد ما تفتح.
           </p>
           <div className="flex gap-1 bg-surface-container rounded-xl p-1 text-xs font-bold">
             {DURATIONS.map((d) => (

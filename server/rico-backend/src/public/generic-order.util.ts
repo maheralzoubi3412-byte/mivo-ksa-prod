@@ -87,7 +87,7 @@ const FILLERS = fold([
 export type PickPreference = 'cheapest' | 'best' | 'any';
 
 export interface GenericItemReading {
-  /** The customer named no dish — Rico should choose one. */
+  /** The customer named no dish — MIVO should choose one. */
   isGeneric: boolean;
   /** Which way to lean when choosing. */
   prefer: PickPreference;

@@ -1,4 +1,4 @@
-// What Rico understands when the model can't answer.
+// What MIVO understands when the model can't answer.
 //
 // The classifier runs on Groq's free tier, which caps every model at a
 // handful of calls a minute and ~29 a day. Past that, /classify used to fail
@@ -19,6 +19,8 @@ import { editBasket } from './basket-edit';
 import { shopRegistry } from './shop-registry';
 import { parseCall } from './call-parser';
 import { parseCompare } from './compare-parser';
+import { classifyMultiRequest } from './multi-request';
+import { correctTypos } from './typo';
 import { CATEGORIES, MAX_INTENTS } from '../constants/categories';
 import {
   ABOUT_RICO,
@@ -210,6 +212,9 @@ const PERSON_NOUNS = foldedSet([
   'translator', 'photographer', 'tutor', 'plumber', 'electrician', 'cleaner', 'handyman', 'painter', 'babysitter', 'movers',
   // Service nouns: "مشوار" names a ride, it doesn't describe a problem.
   'مشوار', 'مشاوير', 'توصيله', 'مندوب', 'سائقه', 'سواقه', 'سايق', 'سواقين',
+  'صرف صحي', 'عامل صرف صحي', 'عمال صرف صحي', 'فني صرف صحي', 'عامل مجاري', 'عمال مجاري',
+  'بليط', 'معلم بلاط', 'عامل بلاط', 'جنايني', 'جنيناتي', 'تحميل وتنزيل', 'عمال تحميل', 'عامل تحميل', 'عتال', 'عتالين', 'جبصين',
+  'معلم جبصين', 'فني ثلاجات', 'مصلح ثلاجات',
 ]);
 // Nouns that name a kind of place — what can follow "احسن" in a request
 // ("احسن مطعم") as opposed to an opinion question ("احسن دوا").
@@ -238,6 +243,13 @@ const CONTEXT = foldedSet(CONTEXT_WORDS);
 const OBJECT_VERB = foldedSet(OBJECT_VERBS);
 const FUZZY_STOP = foldedSet([...FUZZY_STOPLIST, ...RANK_PATTERNS.flatMap((r) => r.words), 'تقييم', 'التقييم', 'تقييمه', 'الاعلى', 'المفتوح', 'بعيدين', 'بعاد', 'شغاله', 'الشغال']);
 const INDIRECT = foldedSet(['لي', 'لنا', 'لك', 'له', 'لها']);
+
+/** What a folded message asks to sort by, "open now" aside — that is a
+ * condition, and can come with either. */
+export function sortIn(text: string): 'cheapest' | 'best_rated' | null {
+  for (const { rank, re } of RANK_RES) if (rank !== 'open_now' && re.test(text)) return rank;
+  return null;
+}
 
 function rankIn(text: string): string {
   for (const { rank, re } of RANK_RES) if (re.test(text)) return rank;
@@ -295,7 +307,7 @@ function findHits(text: string): Hit[] {
   return hits;
 }
 
-/** Shops Rico actually has (shop-registry.ts, filled from the database):
+/** Shops MIVO actually has (shop-registry.ts, filled from the database):
  * "وين مطعم تاج محل" searches for that shop by name, in its category. */
 function knownShopHits(text: string): Hit[] {
   if (!shopRegistry.size) return [];
@@ -479,6 +491,16 @@ function foldIntoDeals(text: string, chosen: Hit[]): Hit[] {
   });
 }
 
+const BROKEN_RE = /[يت]ركب|تركيب|صيان|صلح|تصليح|خربان|خربت|عطلان|معطل|[مبت]?تدخن|ما (?:عم )?(?:ب|بت|بي|ت|ي)?(?:شتغل|تشتغل|يشتغل|تولع|ولع|دفي|تدفي)|بتطفي|بتفصل|ينظف|تنظيف/u;
+
+const isHeater = (h: Hit) => h.target.type === 'free' && h.target.place.value === 'heater_shop';
+
+/** "بدي صوبة" buys one, "الصوبة خربانة" has one: a repair shop, not a store. */
+function mendHeaters(text: string, chosen: Hit[]): Hit[] {
+  if (!BROKEN_RE.test(text)) return chosen;
+  return chosen.map((h) => (isHeater(h) ? { ...h, target: { type: 'fixed', slug: 'appliance_repair' } } : h));
+}
+
 function toIntent(t: Target, rank: string): Intent | null {
   const base = {
     rank,
@@ -577,7 +599,7 @@ function asksForSomething(text: string, chosen: Hit[]): boolean {
   // "اخوي سباك", "صباح الخير يا احلى كافيه", "الكافيهات صارت غالية".
   if (NARRATIVE_RE.test(text)) return false;
   if (ANY_RANK_RE.test(text) || RENTAL_RE.test(text) || chosen.some((h) => h.target.type === 'pro')) return true;
-  const words = text.split(' ').filter((w) => !['يا', 'ريكو', 'تدلل', 'لو', 'سمحت', 'بليز', 'الله', 'يخليك'].includes(w));
+  const words = text.split(' ').filter((w) => !['يا', 'mivo', 'ميفو', 'مايفو', 'ريكو', 'لو', 'سمحت', 'بليز', 'الله', 'يخليك'].includes(w));
   return words.length <= 4;
 }
 
@@ -589,7 +611,7 @@ function asksForSomething(text: string, chosen: Hit[]): boolean {
  * جواب غلط أسوأ من «وضّح لي».
  */
 export function keywordClassify(message: string): Intent[] {
-  const text = fold(message ?? '');
+  let text = fold(message ?? '');
   if (!text || text.length > 400) return [];
 
   // "كيف اجدد الجواز" and "شو احسن دوا للصداع" ask how or which, not
@@ -614,11 +636,21 @@ export function keywordClassify(message: string): Intent[] {
 
   let chosen = pick(findHits(text), PERSON_CUE_RE.test(text));
   if (!chosen.length) chosen = pick(fuzzyHits(text), false);
+  // "بدي سبلك", "اقرب مطغم": only when it plainly asks for something.
+  if (!chosen.length && (wants || ANY_RANK_RE.test(text))) {
+    const corrected = correctTypos(text);
+    if (corrected !== text) {
+      text = corrected;
+      chosen = pick(findHits(text), PERSON_CUE_RE.test(text));
+    }
+  }
   chosen = dropNegated(text, chosen);
   // "شو احسن دوا للصداع" asks an opinion; "شو احسن مكتب سياحي" asks for
   // the best one nearby. The difference is a place right after the ranking.
-  if (!wants && OPINION_RE.test(text) && !rankedPlace(text, chosen)) return [];
+  // "شو احسن صوبة لغرفة صغيرة" is shopping for one.
+  if (!wants && OPINION_RE.test(text) && !rankedPlace(text, chosen) && !chosen.some(isHeater)) return [];
   if (!chosen.length || !asksForSomething(text, chosen)) return [];
+  chosen = mendHeaters(text, chosen);
   chosen = foldIntoDeals(text, dropModifiers(markTrips(markConstructs(text, chosen))));
 
   const intents: Intent[] = [];
@@ -636,6 +668,17 @@ export function keywordClassify(message: string): Intent[] {
   });
 
   return intents.slice(0, MAX_INTENTS);
+}
+
+/**
+ * نوايا رسالة فيها أكثر من طلب، كل طلب من جملته، أو null لطلب واحد. كل
+ * جملة بتنقرا متل رسالة لحالها: اتصال أو مقارنة أو سلّة أو بحث.
+ */
+export function multiRequestIntents(message: string): Intent[] | null {
+  return classifyMultiRequest(message, (clause) => {
+    const call = parseCall(clause, { shown: [], pointer: null, focused: null });
+    return call ? [call] : keywordClassify(clause);
+  });
 }
 
 // ─── Conversations ─────────────────────────────────────────────────────────
@@ -670,7 +713,7 @@ const FROM_IT_RE = anyOf(['منه', 'منها', 'منهم', 'من عنده', 'م
 /** Additions to an order already started. */
 const ADD_RE = /^(?:و|وبعد|زيد|وزيد|زود|وزود|ضيف|وضيف|كمان|وكمان|بعد|and)(?:\s|$)/u;
 /** Questions and remarks about the list itself — its phones, prices, hours,
- * parking — or plans made from it. Rico has nothing to search for. */
+ * parking — or plans made from it. MIVO has nothing to search for. */
 const ABOUT_LIST_RE = anyOf([
   'هل', 'كم سعر', 'بكم', 'سعر', 'رقم', 'تلفون', 'تليفون', 'يفتح', 'بيفتح', 'بفتح', 'بقبل', 'يقبل', 'فيزا', 'مدى', 'قسم', 'عندهم',
   'جربته', 'جربتها', 'اكله', 'صاحبه', 'بروح', 'رح اروح', 'بحكي', 'رح احكي', 'بتصرف', 'ههه', 'هههه', 'مش دايما', 'مو دايما',
@@ -709,7 +752,7 @@ function pointerIn(text: string, listLength: number): number | null {
   return two ? POINTERS.get(two[1]) ?? null : null;
 }
 
-/** The search the conversation was in: the list Rico last showed, or failing
+/** The search the conversation was in: the list MIVO last showed, or failing
  * that the customer's own last request. */
 function previousSearch(ctx: ConversationContext): Intent | null {
   const label = ctx.lastResults?.label;
@@ -725,7 +768,7 @@ function previousSearch(ctx: ConversationContext): Intent | null {
   return null;
 }
 
-/** An order read against the list Rico just showed: "من الأخير" is its last
+/** An order read against the list MIVO just showed: "من الأخير" is its last
  * item, "من النهدي" is "صيدلية النهدي" on it, and a position gets the shop's
  * name from it. */
 function onTheList(order: Intent, ctx: ConversationContext): Intent {
@@ -780,6 +823,11 @@ function focusedPosition(ctx: ConversationContext): number | null {
  * صيدلية كمان") is read on its own, as before.
  */
 export function keywordClassifyInContext(message: string, ctx: ConversationContext): Intent[] {
+  // «اقرب سوبر ماركت وتشوف وين ارخص»، «اقرب صيدلية وقارنلي حليب»: كل طلب
+  // بجملته — انظر multi-request.ts. رسالة بطلب واحد بتكمل تحت كما هي.
+  const multi = multiRequestIntents(message);
+  if (multi) return multi.map((i) => (i.kind === 'order' ? onTheList(i, ctx) : i));
+
   const listLength = ctx.lastResults?.items.length ?? 0;
   const call = parseCall(message, {
     shown: ctx.lastResults?.items ?? [],
@@ -831,7 +879,7 @@ export function keywordClassifyInContext(message: string, ctx: ConversationConte
   const lastUser = [...ctx.history].reverse().find((h) => h.role === 'user')?.content ?? '';
   const answer = text.replace(YES_RE, '');
 
-  // Naming the shop when Rico asked "من وين؟" ("ابي اطلب عشا" + "من البيك"),
+  // Naming the shop when MIVO asked "من وين؟" ("ابي اطلب عشا" + "من البيك"),
   // or the items when it asked what ("بدي اطلب من صيدلية" + "بنادول علبتين").
   if (ORDER_VERB_RE.test(fold(lastUser)) && !previousOrder(ctx) && !direct.some((i) => i.kind === 'order' && (i.placeName || i.referencedPosition))) {
     const joined = keywordClassify(`${lastUser} ${message}`).filter((i) => i.kind === 'order');
@@ -922,7 +970,7 @@ export function keywordClassifyInContext(message: string, ctx: ConversationConte
     }
   }
 
-  // Answering Rico's question ("وش تبي بالضبط؟" → "مندي") reads fine alone;
+  // Answering MIVO's question ("وش تبي بالضبط؟" → "مندي") reads fine alone;
   // when it doesn't, read it together with what the customer asked before.
   if (!direct.length && !CLOSERS_RE.test(text)) {
     if (lastUser && text.split(' ').length <= 4) {

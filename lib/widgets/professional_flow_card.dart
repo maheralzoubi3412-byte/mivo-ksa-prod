@@ -5,6 +5,7 @@ import '../services/auth_store.dart';
 import '../services/professionals_service.dart';
 import '../theme/app_theme.dart';
 import 'business_card.dart';
+import 'report_sheet.dart';
 import 'rico_surfaces.dart';
 
 /// قائمة أقرب أصحاب مهنة، ثم تأكيد إرسال طلب تواصل لواحد منهم — نظير
@@ -40,10 +41,44 @@ class ProfessionalFlowCard extends StatefulWidget {
 class _ProfessionalFlowCardState extends State<ProfessionalFlowCard> {
   final TextEditingController _noteController = TextEditingController();
 
+  /// من أبلغ عنهم المستخدم وحُظروا (أو اختفت بطاقاتهم) في هذي الجلسة.
+  ///
+  /// محلية في البطاقة لا في حالة المحادثة: نتيجة بحث قديمة في سجل الدردشة
+  /// لقطة لما كان، وإعادة كتابة السجل لأجل حظر صار بعده تغيّر الماضي. ما
+  /// يهم أن يُحترم فوراً هو ما يراه الآن، وأي بحث جديد يجي من الخادم وقد
+  /// استُبعد منه المحظور أصلاً.
+  final Set<String> _hidden = {};
+
   @override
   void dispose() {
     _noteController.dispose();
     super.dispose();
+  }
+
+  /// يفتح ورقة البلاغ، ويشيل البطاقة من القائمة إذا حُظر صاحبها أو أُخفيت
+  /// بطاقته — إبقاؤها معروضة بعد الحظر يجعل الحظر يبدو كأنه ما اشتغل.
+  Future<void> _report(Professional professional) async {
+    final outcome = await showReportSheet(
+      context,
+      targetType: 'professional',
+      targetId: professional.id,
+      targetName: professional.name,
+    );
+    if (!mounted || outcome == ReportOutcome.none) return;
+
+    if (outcome == ReportOutcome.removed) {
+      setState(() => _hidden.add(professional.id));
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          outcome == ReportOutcome.removed
+              ? 'وصل بلاغك، وما راح تشوف هالبطاقة مرة ثانية.'
+              : 'وصل بلاغك، وراح نراجعه خلال ٢٤ ساعة.',
+        ),
+      ),
+    );
   }
 
   @override
@@ -51,22 +86,33 @@ class _ProfessionalFlowCardState extends State<ProfessionalFlowCard> {
     final flow = widget.flow;
 
     if (flow.stage == ProfessionalFlowStage.browsing) {
+      final visible = flow.professionals.where((p) => !_hidden.contains(p.id)).toList();
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < flow.professionals.length; i++) ...[
+          for (var i = 0; i < visible.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
             BusinessCard(
               // نفس البطاقة التي بناها صاحبها ورآها في المعاينة — الرابط
               // وحده يُبنى هنا، لأن الخادم يرسل مساراً نسبياً.
-              card: flow.professionals[i].toCard(
-                photoUrl: ProfessionalsService.fileUrl(flow.professionals[i].photoPath),
-                cvUrl: ProfessionalsService.fileUrl(flow.professionals[i].cvPath),
+              card: visible[i].toCard(
+                photoUrl: ProfessionalsService.fileUrl(visible[i].photoPath),
+                cvUrl: ProfessionalsService.fileUrl(visible[i].cvPath),
               ),
               rank: i + 1,
-              onRequest: widget.onSelect == null ? null : () => widget.onSelect!(flow.professionals[i]),
+              onRequest: widget.onSelect == null ? null : () => widget.onSelect!(visible[i]),
+              onReport: () => _report(visible[i]),
             ),
           ],
+          if (visible.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                'ما بقى أحد من نتائج هذا البحث. جرّب تدوّر من جديد.',
+                style: RicoText.caption.copyWith(height: 1.6),
+              ),
+            ),
         ],
       );
     }

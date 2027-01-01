@@ -11,8 +11,8 @@ import 'package:rico_app/theme/app_theme.dart';
 import 'package:rico_app/widgets/chat_composer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// عروض وأسعار الإنترنت عبر الشاشة نفسها: قسم «من الإنترنت» تحت عروض ريكو
-/// ومقارنته، يطلع لحاله لما ما عند ريكو شي، ويختفي بلا أثر لما يفشل.
+/// عروض وأسعار الإنترنت عبر الشاشة نفسها: قسم «من الإنترنت» تحت عروض MIVO
+/// ومقارنته، يطلع لحاله لما ما عند MIVO شي، ويختفي بلا أثر لما يفشل.
 void main() {
   late Map<String, dynamic> classifierReply;
   late List<Map<String, dynamic>> ricoDeals;
@@ -117,7 +117,7 @@ void main() {
   group('وش العروض؟', () {
     setUp(() => classifierReply = intent({'kind': 'deals', 'label': 'العروض'}));
 
-    testWidgets('عروض ريكو فوق، وعروض الإنترنت تحتها بعنوانها', (tester) async {
+    testWidgets('عروض MIVO فوق، وعروض الإنترنت تحتها بعنوانها', (tester) async {
       ricoDeals = [
         {
           'id': 'd1',
@@ -143,13 +143,13 @@ void main() {
       expect(find.text('حتى 50%'), findsOneWidget);
       expect(find.text('لين 15 أكتوبر'), findsOneWidget);
       expect(find.text('panda.com.sa'), findsOneWidget);
-      // ريكو أول.
+      // MIVO أول.
       final ricoY = tester.getTopLeft(find.text('مطعم الماهر').first).dy;
       final webY = tester.getTopLeft(find.text('عروض من الإنترنت')).dy;
       expect(ricoY, lessThan(webY));
     });
 
-    testWidgets('ولا عرض قريب عند ريكو: عروض الإنترنت لحالها، ويقولها صراحة', (tester) async {
+    testWidgets('ولا عرض قريب عند MIVO: عروض الإنترنت لحالها، ويقولها صراحة', (tester) async {
       await run(tester, () async {
         await pumpChat(tester);
         await say(tester, 'وش العروض؟');
@@ -161,7 +161,7 @@ void main() {
       expect(find.textContaining('ما لقيت عروض قريبة'), findsNothing);
     });
 
-    testWidgets('الإنترنت فشل: عروض ريكو تطلع عادي بلا قسم فاضي', (tester) async {
+    testWidgets('الإنترنت فشل: عروض MIVO تطلع عادي بلا قسم فاضي', (tester) async {
       webDeals = () => http.Response('{"error":"x"}', 500);
       ricoDeals = [
         {'id': 'd1', 'placeId': 'b1', 'placeName': 'مطعم الماهر', 'titleAr': 'خصم', 'dealType': 'percent', 'value': 20, 'source': 'vendor'}

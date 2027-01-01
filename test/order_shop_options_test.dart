@@ -6,7 +6,7 @@ import 'package:rico_app/theme/app_theme.dart';
 import 'package:rico_app/widgets/message_bubble.dart';
 import 'package:rico_app/widgets/order_shop_options_card.dart';
 
-/// "وصّلي وجبتين شاورما" بلا اسم محل: ريكو ما يختار عن العميل — يعرض عليه
+/// "وصّلي وجبتين شاورما" بلا اسم محل: MIVO ما يختار عن العميل — يعرض عليه
 /// المحلات ومعها وش عند كل واحد من طلبه، ويقرر هو.
 void main() {
   OrderShopOption option(
@@ -107,7 +107,7 @@ void main() {
   });
 
   group('الفقاعة', () {
-    testWidgets('تعرض المحلات المقترحة داخل رسالة ريكو', (tester) async {
+    testWidgets('تعرض المحلات المقترحة داخل رسالة MIVO', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light(),

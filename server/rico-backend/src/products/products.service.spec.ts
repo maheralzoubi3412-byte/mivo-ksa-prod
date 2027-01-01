@@ -106,4 +106,26 @@ describe('ProductsService images', () => {
     const product = await newProduct();
     await expect(service.setImage(product._id.toString(), undefined)).rejects.toMatchObject({ status: 400 });
   });
+
+  // «جبنة مثلثات» بلا وزن ما بتدخل بمقارنة سعر الكيلو — صاحب المحل لازم يعرف.
+  describe('the vendor list and product sizes', () => {
+    it('gives each product its price per kilo or litre, and counts the ones without a size', async () => {
+      await service.create({ businessId, name: 'جبنة شيدر 500غ', price: 3 });
+      await service.create({ businessId, name: 'جبنة مثلثات', price: 1.2, unit: 'علبة', attributes: { size: '120 غرام' } } as any);
+      await service.create({ businessId, name: 'خبز عربي', price: 0.5, unit: 'ربطة' });
+      await service.create({ businessId, name: 'لبنة', price: 2 });
+
+      const res: any = await service.findForVendor({ businessId, limit: 2 });
+      const all: any = await service.findForVendor({ businessId });
+
+      // العدّ على المحل كله، مو على الصفحة.
+      expect(res.items).toHaveLength(2);
+      expect(res.withoutSize).toBe(2);
+      const byName = Object.fromEntries(all.items.map((p: any) => [p.name, p.unitPrice]));
+      expect(byName['جبنة شيدر 500غ']).toEqual({ value: 6, per: 'كيلو' });
+      expect(byName['جبنة مثلثات']).toEqual({ value: 10, per: 'كيلو' });
+      expect(byName['خبز عربي']).toBeNull();
+    });
+  });
 });
+

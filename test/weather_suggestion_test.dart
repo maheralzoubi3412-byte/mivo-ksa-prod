@@ -150,7 +150,7 @@ void main() {
     test('سؤال الجو ما عاد يرجع رد «برا الخدمة»', () {
       // كان يطابق نمط الأسئلة الخارجة عن الخدمة ويرد «ما أقدر أساعدك في هذي».
       expect(IntentService.detectOffTopicReply('وش الجو'), isNull);
-      // والوقت والأخبار تبقى كما هي — ريكو فعلاً ما يعرفها.
+      // والوقت والأخبار تبقى كما هي — MIVO فعلاً ما يعرفها.
       expect(IntentService.detectOffTopicReply('كم الساعة'), isNotNull);
     });
   });

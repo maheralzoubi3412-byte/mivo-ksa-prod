@@ -26,13 +26,6 @@ const cases: { b: string; m: string; lr?: any; hi?: any; e: Exp[]; note: string 
   { b: 'rico', m: 'شكراً', lr: list, hi: h('وش المطاعم القريبة'), e: [], note: 'REGRESSION: thanks is not an order' },
   { b: 'rico', m: 'اطلب لي من مطعم الماهر كنافة', e: [{ kind: 'order', pos: null, placeName: true, items: [['كنافة', 1]] }], note: 'REGRESSION: named order with no list' },
   { b: 'rico', m: 'وصّلي من مطعم وجبتين شاورما', e: [{ kind: 'order', pos: null, items: [['شاورما', 2]] }], note: 'REGRESSION: category order with no list' },
-  { b: 'tadallal', m: 'بدي أطلب من التاني', lr: list, hi: h('شو المطاعم القريبة', 'هاي أقرب المطاعم إلك'), e: [{ kind: 'order', pos: 2, items: [] }], note: 'JO ordinal' },
-  { b: 'tadallal', m: 'وصّيلي من شاورما الريم ٣ سندويشات', lr: list, hi: h('شو المطاعم القريبة', 'هاي أقرب المطاعم إلك'), e: [{ kind: 'order', pos: 3 }], note: 'JO name + qty' },
-  { b: 'tadallal', m: 'شو عندهم؟', lr: one, hi: h('التاني', 'هاد مطعم الماهر، قريب منك'), e: [{ kind: 'order', pos: 1, items: [] }], note: 'JO pronoun menu' },
-  { b: 'tadallal', m: 'اطلبلي من أول واحد كنافتين', lr: list, hi: h('شو المطاعم القريبة', 'هاي أقرب المطاعم إلك'), e: [{ kind: 'order', pos: 1, items: [['كنافة', 2]] }], note: 'JO ordinal + dual' },
-  { b: 'tadallal', m: 'التالت', lr: list, hi: h('شو المطاعم القريبة', 'هاي أقرب المطاعم إلك'), e: [{ kind: 'place', pos: 3 }], note: 'JO REGRESSION: plain ref' },
-  { b: 'tadallal', m: 'في متله بس أحسن تقييم؟', lr: list, hi: h('شو المطاعم القريبة', 'هاي أقرب المطاعم إلك'), e: [{ kind: 'place', pos: null, rank: 'best_rated' }], note: 'JO REGRESSION: similar' },
-  { b: 'tadallal', m: 'بدي أطلب من مطعم الماهر', e: [{ kind: 'order', pos: null, placeName: true, items: [] }], note: 'JO REGRESSION: named, no list' },
 ];
 
 const norm = (x: string) => x.replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();

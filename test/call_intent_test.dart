@@ -6,7 +6,7 @@ import 'package:rico_app/services/intent_service.dart';
 import 'package:rico_app/services/llm_intent_service.dart';
 import 'package:rico_app/widgets/place_result_card.dart';
 
-/// "اتصل على مطعم الماهر": ريكو يلقى المحل ويطلّع رقمه بزر اتصال.
+/// "اتصل على مطعم الماهر": MIVO يلقى المحل ويطلّع رقمه بزر اتصال.
 void main() {
   group('نية الاتصال من المصنّف', () {
     test('اسم المحل يكفي', () {

@@ -15,8 +15,12 @@ class OrderWatcher {
   final void Function(CustomerOrder now, CustomerOrder before) onChange;
   final Duration interval;
 
+  /// كل قراءة ناجحة لسجل الطلبات — ذاكرة الأماكن تتزامن منها بلا نداء ثانٍ.
+  final void Function(List<CustomerOrder> orders)? onOrders;
+
   OrderWatcher({
     required this.onChange,
+    this.onOrders,
     RequestService? service,
     this.interval = const Duration(seconds: 30),
   }) : _service = service ?? RequestService();
@@ -58,6 +62,8 @@ class OrderWatcher {
     _polling = true;
     try {
       final orders = await _service.fetchMyOrders(token);
+      // طلع من حسابه والرد بالطريق: طلباته ما ترجع للجهاز بعده.
+      if (AuthStore.instance.token == token) onOrders?.call(orders);
       for (final order in orders) {
         final before = _known[order.id];
         if (before != null && (before.status != order.status || before.cancelledBy != order.cancelledBy)) {
@@ -105,7 +111,7 @@ class OrderWatcher {
     }
   }
 
-  /// نص «نفس الأصناف» بلا اسم المحل — يمر بطريق الطلب العادي، وريكو يعرض
+  /// نص «نفس الأصناف» بلا اسم المحل — يمر بطريق الطلب العادي، وMIVO يعرض
   /// المحلات القريبة اللي عندها الأصناف، والعميل يختار.
   static String elsewhereText(CustomerOrder order) {
     final items = order.lines.where((l) => l.label.trim().isNotEmpty).map((l) => '${l.quantity} ${l.label}').join('، ');

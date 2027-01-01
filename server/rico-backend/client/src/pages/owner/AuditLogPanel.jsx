@@ -7,7 +7,7 @@ const ACTION_LABELS = {
   'staff.create': 'إضافة حساب',
   'staff.update': 'تعديل حساب',
   'vendor.invite': 'دعوة صاحب نشاط',
-  'learning.train': 'جولة تدريب لريكو',
+  'learning.train': 'جولة تدريب لـMIVO',
   'learning.approve': 'اعتماد درس',
   'learning.reject': 'رفض اقتراح',
   'learning.retire': 'سحب درس من البرومبت',

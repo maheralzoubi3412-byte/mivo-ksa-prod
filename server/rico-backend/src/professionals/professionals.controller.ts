@@ -10,6 +10,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   Res,
   StreamableFile,
   UploadedFile,
@@ -17,13 +18,13 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Response } from 'express';
+import { Request, Response } from 'express';
 import { ProfessionalsService } from './professionals.service';
 import { ProfessionsService } from './professions.service';
 import { SearchProfessionalsDto } from './dto/search-professionals.dto';
 import { CreateProfessionalRequestDto } from './dto/create-professional-request.dto';
 import { MAX_CV_BYTES, MAX_PHOTO_BYTES } from './constants/professional-card.constants';
-import { CustomerAuthGuard } from '../customers/customer-auth.guard';
+import { CustomerAuthGuard, OptionalCustomerAuthGuard } from '../customers/customer-auth.guard';
 import { CurrentCustomer } from '../common/decorators/current-customer.decorator';
 import { CustomerDocument } from '../customers/schemas/customer.schema';
 import { toProfile } from '../customers/customers.service';
@@ -37,9 +38,14 @@ export class ProfessionalsController {
 
   // Public, like /search: finding out who is nearby is the whole product,
   // and the response carries no contact details to protect.
+  //
+  // Optional auth rather than none: a signed-in caller's blocks have to be
+  // applied, and the only way to know whose they are is to read the token
+  // when one is sent. Without one the result is what it always was.
+  @UseGuards(OptionalCustomerAuthGuard)
   @Get()
-  search(@Query() query: SearchProfessionalsDto) {
-    return this.professionalsService.search(query);
+  search(@Query() query: SearchProfessionalsDto, @Req() req: Request) {
+    return this.professionalsService.search(query, (req.customer as CustomerDocument | undefined) ?? null);
   }
 
   @Get('professions')

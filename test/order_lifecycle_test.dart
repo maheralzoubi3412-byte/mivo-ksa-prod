@@ -71,7 +71,7 @@ void main() {
   });
 
   group('معرّف محاولة الإرسال', () {
-    final catalog = BusinessCatalog(businessId: 'b1', businessName: 'ريكو مارت', products: const [], deals: const []);
+    final catalog = BusinessCatalog(businessId: 'b1', businessName: 'MIVO مارت', products: const [], deals: const []);
     const line = CartLine(itemType: 'product', itemId: 'p1', label: 'شاي');
 
     test('يبقى نفسه مع تغيّر المرحلة، فإعادة «أكّد» ما تكرر الطلب', () {
@@ -88,7 +88,7 @@ void main() {
   group('المحل الموقف', () {
     BusinessCatalog parse(Map<String, dynamic>? pause) => BusinessCatalog.fromJson({
           'businessId': 'b1',
-          'businessName': 'ريكو مارت',
+          'businessName': 'MIVO مارت',
           'ordersPause': pause,
           'products': [],
           'deals': [],

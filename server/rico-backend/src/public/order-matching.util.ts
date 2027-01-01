@@ -1,4 +1,5 @@
 import { distance } from 'fastest-levenshtein';
+import { isOneSlip } from '../classify/fallback/typo';
 
 // Matching a spoken order ("كنافة نابلسية") to a catalogue row ("كنافة
 // نابلسية") is not string equality: people drop the definite article, spell
@@ -40,6 +41,12 @@ function levenshteinRatio(a: string, b: string): number {
   return 1 - distance(a, b) / longest;
 }
 
+/** Five letters and up, same first letter: short words one letter apart are
+ * usually two different things ("تمر"/"تمن", "سمك"/"سمن"). */
+function isMisspelling(a: string, b: string): boolean {
+  return a.length >= 5 && b.length >= 5 && a[0] === b[0] && isOneSlip(a, b);
+}
+
 /**
  * How well a requested name matches a catalogue name, 0..1.
  *
@@ -69,12 +76,17 @@ export function similarity(query: string, candidate: string): number {
   // enough to push a real match below the threshold.
   const cSet = new Set(cTokens);
   const qSet = new Set(qTokens);
-  const shared = qTokens.filter((t) => cSet.has(t)).length;
+  const exact = qTokens.filter((t) => cSet.has(t)).length;
+  // "شورما" is «شاورما»: a long word one letter off counts as said, at a
+  // small cost so a correctly spelled row still wins.
+  const slipped = qTokens.filter((t) => !cSet.has(t) && cTokens.some((c) => isMisspelling(t, c))).length;
+  const shared = exact + slipped;
+  const spelling = slipped > 0 ? 0.9 : 1;
   if (shared === qTokens.length || shared === cTokens.length) {
-    return 0.75 + 0.25 * (Math.min(qSet.size, cSet.size) / Math.max(qSet.size, cSet.size));
+    return spelling * (0.75 + 0.25 * (Math.min(qSet.size, cSet.size) / Math.max(qSet.size, cSet.size)));
   }
 
-  const overlap = shared / Math.max(qSet.size, cSet.size);
+  const overlap = (spelling * shared) / Math.max(qSet.size, cSet.size);
   const edit = levenshteinRatio(qJoined, cJoined);
 
   // Edit distance alone happily rates "كنافة" against "كباب" at ~0.4, which is

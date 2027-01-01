@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/place_result.dart';
+import '../models/search_conditions.dart';
 import '../brand.dart';
 
 class PlacesException implements Exception {
@@ -17,6 +18,9 @@ class PlacesException implements Exception {
 class PlacesService {
   static const String _ricoApiBaseUrl = Brand.apiBaseUrl;
 
+  /// نطاق «قريب». الخادم بيوسّع لحاله إذا ما لقى إشي جواته.
+  static const int nearbyMeters = 3000;
+
   /// [label] اسم عربي قصير للفئة الحرة (نتيجة تصنيف "other" بلا slug ثابت) —
   /// الخادم يستخدمه كنص بحث في Google Text Search، فتشتغل الفئات اللي ما لها
   /// slug عندنا. و[brandHint] و[openNow] كذلك يمرّان للخادم لأن Text Search
@@ -32,7 +36,8 @@ class PlacesService {
     String? label,
     String? keyword,
     String? area,
-    int radiusMeters = 3000,
+    SearchConditions conditions = const SearchConditions(),
+    int radiusMeters = nearbyMeters,
   }) async {
     // بلا فئة ولا اسم ولا وصف ما فيه شي نبحث فيه أصلاً.
     if (categorySlug == null && brandHint == null && label == null) return [];
@@ -51,6 +56,7 @@ class PlacesService {
           : bestRated
               ? 'best_rated'
               : (cheapest ? 'cheapest' : 'nearest'),
+      ...conditions.toQuery(),
     });
 
     http.Response response;

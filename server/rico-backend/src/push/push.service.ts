@@ -4,7 +4,7 @@ import { Connection, Model } from 'mongoose';
 import { PushSubscription, PushSubscriptionDocument } from './push-subscription.schema';
 import { generateVapidKeys, isPushEndpoint, publicKeyFromJwk, VapidKeys, vapidAuthorization } from './vapid';
 
-const SUBJECT = 'https://app.rico-go.com';
+const SUBJECT = 'https://app.mivoksa.tech';
 
 /**
  * Wakes a vendor's browser when an order arrives, with the dashboard closed.

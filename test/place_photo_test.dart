@@ -22,14 +22,14 @@ void main() {
     test('تُضمّ لأصل الخادم فيصير الرابط كاملاً', () {
       final place = PlaceResult.fromRicoApiJson(
         apiPlace(photoUrl: '/places/abc123/photo'),
-        baseUrl: 'https://app.rico-go.com',
+        baseUrl: 'https://app.mivoksa.tech',
       );
 
-      expect(place.photoUrl, 'https://app.rico-go.com/places/abc123/photo');
+      expect(place.photoUrl, 'https://app.mivoksa.tech/places/abc123/photo');
     });
 
     test('مكان بلا صورة يبقى بلا رابط، فترسم البطاقة رمز الفئة بدلها', () {
-      final place = PlaceResult.fromRicoApiJson(apiPlace(), baseUrl: 'https://app.rico-go.com');
+      final place = PlaceResult.fromRicoApiJson(apiPlace(), baseUrl: 'https://app.mivoksa.tech');
 
       expect(place.photoUrl, isNull);
       expect(place.photoAttribution, isNull);
@@ -38,7 +38,7 @@ void main() {
     test('اسم المصوّر وفئة المكان يوصلان كما أرسلهما الخادم', () {
       final place = PlaceResult.fromRicoApiJson(
         apiPlace(photoUrl: '/places/abc123/photo', attribution: 'Sara A.', category: 'cafe'),
-        baseUrl: 'https://app.rico-go.com',
+        baseUrl: 'https://app.mivoksa.tech',
       );
 
       expect(place.photoAttribution, 'Sara A.');
@@ -48,14 +48,14 @@ void main() {
     test('الرابط المضموم يبقى كاملاً بعد حفظه في المفضّلة واستعادته', () {
       final original = PlaceResult.fromRicoApiJson(
         apiPlace(photoUrl: '/places/abc123/photo', attribution: 'Sara A.', category: 'cafe'),
-        baseUrl: 'https://app.rico-go.com',
+        baseUrl: 'https://app.mivoksa.tech',
       );
 
       // الدورة التي تمر بها كل نتيجة محفوظة: toJson عند الحفظ، fromJson عند
       // فتح شاشة المفضّلة. لو أعاد الضم هنا لصار الأصل مكرراً في الرابط.
       final restored = PlaceResult.fromJson(original.toJson());
 
-      expect(restored.photoUrl, 'https://app.rico-go.com/places/abc123/photo');
+      expect(restored.photoUrl, 'https://app.mivoksa.tech/places/abc123/photo');
       expect(restored.photoAttribution, 'Sara A.');
       expect(restored.categorySlug, 'cafe');
     });
@@ -63,11 +63,11 @@ void main() {
     test('المسافة المحدّثة ما تُسقط بيانات الصورة', () {
       final place = PlaceResult.fromRicoApiJson(
         apiPlace(photoUrl: '/places/abc123/photo', attribution: 'Sara A.', category: 'cafe'),
-        baseUrl: 'https://app.rico-go.com',
+        baseUrl: 'https://app.mivoksa.tech',
       ).copyWithDistance(880);
 
       expect(place.distanceMeters, 880);
-      expect(place.photoUrl, 'https://app.rico-go.com/places/abc123/photo');
+      expect(place.photoUrl, 'https://app.mivoksa.tech/places/abc123/photo');
       expect(place.photoAttribution, 'Sara A.');
       expect(place.categorySlug, 'cafe');
     });

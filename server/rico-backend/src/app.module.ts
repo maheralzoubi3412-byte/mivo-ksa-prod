@@ -27,13 +27,36 @@ import { OwnerModule } from './owner/owner.module';
 import { PublicModule } from './public/public.module';
 import { RequestsModule } from './requests/requests.module';
 import { ProfessionalsModule } from './professionals/professionals.module';
+import { ModerationModule } from './moderation/moderation.module';
 import { MailerModule } from './mailer/mailer.module';
+import { LegalModule } from './legal/legal.module';
 import { SpaModule } from './spa/spa.module';
+import { VoteModule } from './vote/vote.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     DatabaseModule,
+    // تطبيق Flutter المبني للويب، على /app — المستخدم يفتحه من المتصفح
+    // ويثبّته على الشاشة الرئيسية (manifest فيه display: standalone).
+    // مبني بـ --base-href /app/ فكل أصوله تُطلب من تحت هذا المسار، ويستعمل
+    // hash routing فلا يحتاج fallback: كل مسار داخلي بعد #.
+    // نفس الأصل الذي يخدم الـ API، فلا CORS أصلاً.
+    //
+    // مُسجَّل قبل ServeStatic الخاص بلوحة التحكم عمداً: ذاك يردّ على كل GET
+    // غير مطابق بـ index.html، فلو جاء أولاً لابتلع /app كلها.
+    ServeStaticModule.forRoot({
+      rootPath: join(__dirname, '..', 'webapp'),
+      serveRoot: '/app',
+      serveStaticOptions: {
+        // لا كاش طويل لأي ملف هنا: Flutter لا يبصم أسماء ملفاته، فـ
+        // main.dart.js يبقى بنفس الاسم في كل إصدار، وتخزينه سنة يعني أن من
+        // زار مرة لا يصله أي تحديث. no-cache يسأل ولا يعيد التنزيل (304).
+        setHeaders: (res) => {
+          res.setHeader('Cache-Control', 'no-cache');
+        },
+      },
+    }),
     // Static client assets (client/dist) — SPA page routes are handled
     // separately by SpaModule/SpaController since ServeStaticModule can't
     // fall back to index.html for unmatched routes on its own.
@@ -59,6 +82,12 @@ import { SpaModule } from './spa/spa.module';
         '/customer/*',
         '/vendor*',
         '/owner*',
+        // الصفحتان القانونيتان يُصيّرهما LegalController لا ملف ثابت.
+        '/privacy*',
+        '/terms*',
+        '/delete-account*',
+        '/vote*',
+        '/app*',
       ],
     }),
     BusinessesModule,
@@ -85,6 +114,9 @@ import { SpaModule } from './spa/spa.module';
     PublicModule,
     RequestsModule,
     ProfessionalsModule,
+    ModerationModule,
+    LegalModule,
+    VoteModule,
     SpaModule,
   ],
   controllers: [AppController],

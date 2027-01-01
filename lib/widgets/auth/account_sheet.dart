@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../brand.dart';
 import '../../models/customer.dart';
+import '../../screens/blocked_people_screen.dart';
 import '../../screens/incoming_requests_screen.dart';
+import '../../screens/memory_screen.dart';
 import '../../screens/orders_screen.dart';
 import '../../services/auth_service.dart';
 import '../../services/auth_store.dart';
 import '../../services/professionals_service.dart';
 import '../../theme/app_theme.dart';
 import '../business_card.dart';
+import 'delete_account_sheet.dart';
 import 'profession_sheet.dart';
 
 /// ورقة الحساب — ملخّص بيانات المستخدم مع تعديلها والخروج.
@@ -131,6 +136,40 @@ class _AccountSheetState extends State<AccountSheet> {
     );
   }
 
+  void _openMemory() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const MemoryScreen()),
+    );
+  }
+
+  void _openBlocked() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const BlockedPeopleScreen()),
+    );
+  }
+
+  /// يفتح صفحة قانونية على خادم العلامة نفسها.
+  ///
+  /// رابط لا نصّ مضمّن في التطبيق: التعديل على السياسة يصل كل المستخدمين
+  /// فوراً بلا إصدار جديد، وهو نفس الرابط الذي تطلبه بطاقة التطبيق في
+  /// App Store Connect — فلا تفترقان أبداً.
+  Future<void> _openLegal(String path) async {
+    final uri = Uri.parse('${Brand.apiBaseUrl}/$path');
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ما قدرنا نفتح الصفحة.')),
+      );
+    }
+  }
+
+  /// حذف الحساب. الورقة هي من تحذف فعلاً؛ هنا نغلق ورقة الحساب بعدها فقط —
+  /// ما عاد في حساب تعرضه.
+  Future<void> _deleteAccount() async {
+    final deleted = await showDeleteAccountSheet(context);
+    if (deleted && mounted) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -223,7 +262,19 @@ class _AccountSheetState extends State<AccountSheet> {
                       ),
                       if (!_editing) ...[
                         const SizedBox(height: 12),
-                        _OrdersEntry(onTap: _openOrders),
+                        _AccountEntry(
+                          icon: Icons.receipt_long_rounded,
+                          title: 'طلباتي',
+                          subtitle: 'كل ما طلبته من المحلات وتفاصيله',
+                          onTap: _openOrders,
+                        ),
+                        const SizedBox(height: 12),
+                        _AccountEntry(
+                          icon: Icons.psychology_alt_rounded,
+                          title: 'ذاكرتي',
+                          subtitle: 'وش أتذكر عنك: محلاتك، أكلك، بيتك وشغلك',
+                          onTap: _openMemory,
+                        ),
                         const SizedBox(height: 12),
                         _ProfessionSection(
                           profile: customer.professional,
@@ -254,11 +305,27 @@ class _AccountSheetState extends State<AccountSheet> {
                           ),
                         ),
                       ],
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 18),
+                      _SafetySection(
+                        onBlocked: _openBlocked,
+                        onPrivacy: () => _openLegal('privacy'),
+                        onTerms: () => _openLegal('terms'),
+                      ),
+                      const SizedBox(height: 10),
                       TextButton.icon(
                         onPressed: _busy ? null : _signOut,
                         icon: const Icon(Icons.logout_rounded, size: 18),
                         label: const Text('تسجيل الخروج'),
+                        style: TextButton.styleFrom(foregroundColor: RicoColors.danger),
+                      ),
+                      // آخر شيء في الورقة، ومفصول بخط: شرط آبل أن يكون
+                      // الحذف متاحاً من داخل التطبيق، لا أن يكون أول ما
+                      // تقع عليه العين فوق زر الخروج.
+                      const Divider(color: RicoColors.hairline, height: 24),
+                      TextButton.icon(
+                        onPressed: _busy ? null : _deleteAccount,
+                        icon: const Icon(Icons.delete_forever_rounded, size: 18),
+                        label: const Text('حذف الحساب'),
                         style: TextButton.styleFrom(foregroundColor: RicoColors.danger),
                       ),
                     ],
@@ -389,10 +456,13 @@ class _AccountSheetState extends State<AccountSheet> {
 
 /// مدخل سجلّ الطلبات — صفٌّ واحد بارز في ورقة الحساب. سجلّ الطلبات يخصّ كل
 /// من سجّل دخوله، بعكس قسم المهنة تحته الذي لا يعني إلا من أضاف مهنة، فيسبقه.
-class _OrdersEntry extends StatelessWidget {
+class _AccountEntry extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
   final VoidCallback onTap;
 
-  const _OrdersEntry({required this.onTap});
+  const _AccountEntry({required this.icon, required this.title, required this.subtitle, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -415,17 +485,17 @@ class _OrdersEntry extends StatelessWidget {
                 height: 38,
                 alignment: Alignment.center,
                 decoration: const BoxDecoration(color: RicoColors.primaryTint, shape: BoxShape.circle),
-                child: const Icon(Icons.receipt_long_rounded, size: 19, color: RicoColors.primary),
+                child: Icon(icon, size: 19, color: RicoColors.primary),
               ),
               const SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('طلباتي', style: RicoText.labelStrong),
+                    Text(title, style: RicoText.labelStrong),
                     const SizedBox(height: 2),
                     Text(
-                      'كل ما طلبته من المحلات وتفاصيله',
+                      subtitle,
                       style: RicoText.caption.copyWith(color: RicoColors.inkFaint),
                     ),
                   ],
@@ -533,6 +603,69 @@ class _ProfessionSection extends StatelessWidget {
           style: TextButton.styleFrom(minimumSize: const Size(0, 36)),
         ),
       ],
+    );
+  }
+}
+
+/// الخصوصية والأمان — المحظورون والصفحتان القانونيتان.
+///
+/// مجموعة واحدة لأن الثلاثة جواب على سؤال واحد: "وش يعرفه عني هالتطبيق،
+/// ووش أقدر أعمل لو ضايقني أحد".
+class _SafetySection extends StatelessWidget {
+  final VoidCallback onBlocked;
+  final VoidCallback onPrivacy;
+  final VoidCallback onTerms;
+
+  const _SafetySection({required this.onBlocked, required this.onPrivacy, required this.onTerms});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: RicoColors.surface,
+        borderRadius: RicoRadii.cardR,
+        border: Border.all(color: RicoColors.hairline),
+      ),
+      child: Column(
+        children: [
+          _SafetyRow(icon: Icons.block_rounded, label: 'المحظورون', onTap: onBlocked),
+          const Divider(color: RicoColors.hairline, height: 1),
+          _SafetyRow(icon: Icons.shield_outlined, label: 'سياسة الخصوصية', onTap: onPrivacy, external: true),
+          const Divider(color: RicoColors.hairline, height: 1),
+          _SafetyRow(icon: Icons.gavel_rounded, label: 'شروط الاستخدام', onTap: onTerms, external: true),
+        ],
+      ),
+    );
+  }
+}
+
+class _SafetyRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool external;
+
+  const _SafetyRow({required this.icon, required this.label, required this.onTap, this.external = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: RicoColors.inkMuted),
+            const SizedBox(width: 10),
+            Expanded(child: Text(label, style: RicoText.body)),
+            Icon(
+              external ? Icons.open_in_new_rounded : Icons.chevron_left_rounded,
+              size: 17,
+              color: RicoColors.inkMuted,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

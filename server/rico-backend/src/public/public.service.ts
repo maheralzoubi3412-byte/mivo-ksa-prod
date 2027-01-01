@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { distance } from 'fastest-levenshtein';
+import { isOneSlip } from '../classify/fallback/typo';
 import { OrdersPause, ordersPauseState } from '../businesses/orders-pause.util';
 import { Business, BusinessDocument } from '../businesses/schemas/business.schema';
 import { Product, ProductDocument } from '../products/schemas/product.schema';
@@ -24,9 +26,10 @@ import {
   tokenize,
 } from './order-matching.util';
 import { PickPreference, readGenericItem } from './generic-order.util';
+import { perUnitLabel, pricePerUnit, ProductSize, sizeOfProduct } from '../common/utils/product-size.util';
 import { CustomerRequest, CustomerRequestDocument } from '../requests/schemas/request.schema';
 import { haversineMeters } from '../common/utils/geo.util';
-import { priceLabel } from '../common/constants/brands';
+import { MARKET_CURRENCY_CODE, priceLabel } from '../common/constants/brands';
 
 // Deliberately stricter than the per-dish threshold. Nearly every shop name
 // carries a category word — مطعم, كافيه, صيدلية — so sharing one is worth
@@ -35,6 +38,9 @@ import { priceLabel } from '../common/constants/brands';
 // shop is far worse than admitting we couldn't find it. Genuine variants clear
 // it easily ("الماهر" -> "مطعم الماهر" scores 0.88).
 const NAME_MATCH_THRESHOLD = 0.7;
+
+/** To the fils: 0.1 + 0.2 must total 0.3, not 0.30000000000000004. */
+const roundMoney = (amount: number) => Math.round(amount * 1000) / 1000;
 
 /**
  * One shape for every path out of resolveOrder — shop chosen, shop named,
@@ -65,14 +71,74 @@ export interface PriceOffer {
   price: number;
   finalPrice: number;
   imageUrl: string | null;
+  /**
+   * The price per kilo or litre, when the row states its size («500غ»,
+   * «١ لتر», sold by «كيلو»). Null when it doesn't — never guessed.
+   */
+  unitPrice: { value: number; per: string } | null;
+  /**
+   * Costs more on the shelf than the cheapest offer, but less per kilo or
+   * litre — by enough to be worth saying. Only ever set when both sizes are
+   * known, so it is a fact about the two rows, not an estimate.
+   */
+  bestValue: boolean;
 }
 
 export interface PriceComparison {
   /** The product as the customer said it. */
   requested: string;
+  /** How many they asked for; what the basket totals multiply by. */
+  quantity: number;
   /** Cheapest first; distance breaks a tie. Empty when no shop nearby has it. */
   offers: PriceOffer[];
 }
+
+/** One line of a single-shop basket: the shop's cheapest row for one product asked for. */
+export interface BasketLine {
+  requested: string;
+  productId: string;
+  productName: string;
+  unit: string | null;
+  quantity: number;
+  finalPrice: number;
+  lineTotal: number;
+}
+
+/**
+ * «قارن جبنة وحليب وخبز» — what the customer's whole list costs at one
+ * shop. Ordering is from one shop at a time, so this, not three separate
+ * winners, is what they can actually act on.
+ */
+export interface BasketOption {
+  businessId: string;
+  businessName: string;
+  distanceMeters: number | null;
+  lines: BasketLine[];
+  /** Products asked for that this shop doesn't stock. */
+  missing: string[];
+  total: number;
+  complete: boolean;
+}
+
+/**
+ * Every product bought where it's cheapest — the floor no single shop can
+ * beat, so the customer can weigh the saving against the extra stops.
+ * Only when every product is stocked somewhere nearby.
+ */
+export interface SplitBasket {
+  total: number;
+  shopCount: number;
+}
+
+export interface PriceComparisonResult {
+  comparisons: PriceComparison[];
+  /** Best single-shop baskets first; empty for a one-product comparison. */
+  baskets: BasketOption[];
+  split: SplitBasket | null;
+}
+
+/** What kind of shop, not which one. */
+const SHOP_KIND_WORDS = new Set(['مطعم', 'محل', 'كافيه', 'مقهي', 'صيدليه', 'بقاله', 'مخبز', 'سوبرماركت', 'ملحمه', 'حلويات', 'restaurant', 'cafe', 'pharmacy']);
 
 @Injectable()
 export class PublicService {
@@ -379,10 +445,32 @@ export class PublicService {
    * isSameProduct). Listing every cheese a supermarket stocks would bury the
    * other shops under one shop's shelf, and the question was which shop.
    *
+   * With two products or more it also prices the whole list per shop — see
+   * [BasketOption] — because that is the order they can actually place.
+   *
    * Paused shops are left out — the point of the answer is to order from the
    * winner, and a paused shop can't take that order.
    */
-  async comparePrices(dto: ComparePricesDto): Promise<{ comparisons: PriceComparison[] }> {
+  async comparePrices(dto: ComparePricesDto): Promise<PriceComparisonResult> {
+    // The same product named twice ("جبنة… قارن وين أرخص جبنة") is one
+    // question; the larger quantity said is the one meant.
+    const requested = new Map<string, { name: string; quantity: number }>();
+    for (const item of dto.items) {
+      const key = tokenize(item.name).join(' ');
+      if (!key) continue;
+      const quantity = item.quantity ?? 1;
+      const seen = requested.get(key);
+      if (seen) seen.quantity = Math.max(seen.quantity, quantity);
+      else requested.set(key, { name: item.name.trim(), quantity });
+    }
+    const wanted = [...requested.values()];
+    const none: PriceComparisonResult = {
+      comparisons: wanted.map((w) => ({ requested: w.name, quantity: w.quantity, offers: [] })),
+      baskets: [],
+      split: null,
+    };
+    if (wanted.length === 0) return none;
+
     const shops = await this.businessModel
       .find({
         isActive: true,
@@ -399,65 +487,174 @@ export class PublicService {
 
     const now = new Date();
     const open = new Map(shops.filter((b) => !ordersPauseState(b, now)).map((b) => [String(b._id), b]));
+    if (open.size === 0) return none;
 
-    // The same product named twice ("جبنة… قارن وين أرخص جبنة") is one question.
-    const seen = new Set<string>();
-    const requested: string[] = [];
-    for (const item of dto.items) {
-      const key = tokenize(item.name).join(' ');
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      requested.push(item.name.trim());
-    }
+    const distanceTo = (shopId: string): number | null => {
+      const coords = open.get(shopId)?.location?.coordinates;
+      return coords ? Math.round(haversineMeters(dto.lat, dto.lng, coords[1], coords[0])) : null;
+    };
 
-    const comparisons: PriceComparison[] = [];
-    for (const name of requested) {
-      comparisons.push({ requested: name, offers: open.size ? await this.offersFor(name, open, dto) : [] });
-    }
-    return { comparisons };
+    // Each product's cheapest matching row at every shop — the offers are the
+    // top of it, and the baskets are built from all of it.
+    const perShop = await this.cheapestRowsPerShop(
+      wanted.map((w) => w.name),
+      [...open.keys()],
+    );
+
+    const comparisons: PriceComparison[] = wanted.map((w, i) => ({
+      requested: w.name,
+      quantity: w.quantity,
+      offers: this.offersFrom(perShop[i], open, distanceTo),
+    }));
+
+    if (wanted.length < 2) return { comparisons, baskets: [], split: null };
+    return { comparisons, ...this.basketsFrom(wanted, perShop, open, distanceTo) };
   }
 
-  private async offersFor(name: string, shops: Map<string, any>, origin: { lat: number; lng: number }): Promise<PriceOffer[]> {
-    // Mongo can't normalize Arabic, so it only narrows the field to rows
-    // mentioning the head word; isSameProduct decides on the normalized text.
-    const head = tokenize(name)[0];
-    const pattern = spellingTolerantPattern(head);
+  /**
+   * For each name, a map from shop id to that shop's cheapest in-stock row
+   * that *is* the product. One query for all the names: Mongo narrows to
+   * rows mentioning any head word, and isSameProduct decides on the
+   * normalized text, which Mongo can't do.
+   */
+  private async cheapestRowsPerShop(names: string[], shopIds: string[]): Promise<Map<string, any>[]> {
+    const heads = [...new Set(names.map((n) => tokenize(n)[0]).filter(Boolean))];
+    const patterns = heads.map((h) => spellingTolerantPattern(h));
     const rows = await this.productModel
       .find({
-        businessId: { $in: [...shops.keys()].map((id) => new Types.ObjectId(id)) },
+        businessId: { $in: shopIds.map((id) => new Types.ObjectId(id)) },
         isActive: true,
         inStock: { $ne: false },
-        $or: [{ name: pattern }, { keywords: pattern }],
+        $or: patterns.flatMap((p) => [{ name: p }, { keywords: p }]),
       })
       .lean();
 
-    const cheapestPerShop = new Map<string, any>();
-    for (const row of rows) {
-      if (!isSameProduct(name, row.name, row.brand)) continue;
-      const shopId = String(row.businessId);
-      const current = cheapestPerShop.get(shopId);
-      if (!current || row.finalPrice < current.finalPrice) cheapestPerShop.set(shopId, row);
-    }
+    return names.map((name) => {
+      const cheapest = new Map<string, any>();
+      for (const row of rows) {
+        if (!(row.finalPrice > 0) || !isSameProduct(name, row.name, row.brand)) continue;
+        const shopId = String(row.businessId);
+        const current = cheapest.get(shopId);
+        if (!current || row.finalPrice < current.finalPrice) cheapest.set(shopId, row);
+      }
+      return cheapest;
+    });
+  }
 
-    const offers: PriceOffer[] = [];
+  private offersFrom(
+    cheapestPerShop: Map<string, any>,
+    shops: Map<string, any>,
+    distanceTo: (shopId: string) => number | null,
+  ): PriceOffer[] {
+    const offers: (PriceOffer & { size: ProductSize | null })[] = [];
     for (const [shopId, row] of cheapestPerShop) {
       const shop = shops.get(shopId);
-      const coords = shop.location?.coordinates;
+      const size = sizeOfProduct(row);
+      const perUnit = pricePerUnit(row.finalPrice, size);
       offers.push({
         businessId: shopId,
         businessName: shop.nameAr || shop.name,
-        distanceMeters: coords ? Math.round(haversineMeters(origin.lat, origin.lng, coords[1], coords[0])) : null,
+        distanceMeters: distanceTo(shopId),
         productId: String(row._id),
         productName: row.name,
         unit: row.unit ?? null,
         price: row.price,
         finalPrice: row.finalPrice,
         imageUrl: row.imageUrl ?? null,
+        unitPrice: size && perUnit != null ? { value: perUnit, per: perUnitLabel(size.dimension) } : null,
+        bestValue: false,
+        size,
       });
     }
 
     offers.sort((a, b) => a.finalPrice - b.finalPrice || (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity));
-    return offers.slice(0, PublicService.COMPARE_MAX_OFFERS);
+    const top = offers.slice(0, PublicService.COMPARE_MAX_OFFERS);
+
+    // "Cheapest" answers the shelf price. When a dearer row is clearly
+    // cheaper per kilo than the cheapest one, say so on that row — but only
+    // when both sizes are known in the same dimension, so it's never a guess.
+    const cheapest = top[0];
+    if (cheapest?.size && cheapest.unitPrice) {
+      let best: (typeof top)[number] | null = null;
+      for (const offer of top.slice(1)) {
+        if (offer.size?.dimension !== cheapest.size.dimension || !offer.unitPrice) continue;
+        if (offer.unitPrice.value > cheapest.unitPrice.value * PublicService.BEST_VALUE_MARGIN) continue;
+        if (!best || offer.unitPrice.value < best.unitPrice!.value) best = offer;
+      }
+      if (best) best.bestValue = true;
+    }
+
+    return top.map(({ size: _size, ...offer }) => offer);
+  }
+
+  private basketsFrom(
+    wanted: { name: string; quantity: number }[],
+    perShop: Map<string, any>[],
+    shops: Map<string, any>,
+    distanceTo: (shopId: string) => number | null,
+  ): { baskets: BasketOption[]; split: SplitBasket | null } {
+    const baskets: BasketOption[] = [];
+    for (const [shopId, shop] of shops) {
+      const lines: BasketLine[] = [];
+      const missing: string[] = [];
+      wanted.forEach((w, i) => {
+        const row = perShop[i].get(shopId);
+        if (!row) {
+          missing.push(w.name);
+          return;
+        }
+        lines.push({
+          requested: w.name,
+          productId: String(row._id),
+          productName: row.name,
+          unit: row.unit ?? null,
+          quantity: w.quantity,
+          finalPrice: row.finalPrice,
+          lineTotal: roundMoney(row.finalPrice * w.quantity),
+        });
+      });
+      // A "basket" of one product is just that product's offer, already shown.
+      if (lines.length < 2) continue;
+      baskets.push({
+        businessId: shopId,
+        businessName: shop.nameAr || shop.name,
+        distanceMeters: distanceTo(shopId),
+        lines,
+        missing,
+        total: roundMoney(lines.reduce((sum, l) => sum + l.lineTotal, 0)),
+        complete: missing.length === 0,
+      });
+    }
+
+    // More of the list first — a cheaper total that leaves out the cheese is
+    // not cheaper. Then the total, then the nearer shop.
+    baskets.sort(
+      (a, b) =>
+        b.lines.length - a.lines.length ||
+        a.total - b.total ||
+        (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity),
+    );
+
+    let split: SplitBasket | null = null;
+    if (perShop.every((m) => m.size > 0)) {
+      const used = new Set<string>();
+      let total = 0;
+      wanted.forEach((w, i) => {
+        let bestShop = '';
+        let bestPrice = Infinity;
+        for (const [shopId, row] of perShop[i]) {
+          if (row.finalPrice < bestPrice) {
+            bestPrice = row.finalPrice;
+            bestShop = shopId;
+          }
+        }
+        used.add(bestShop);
+        total += bestPrice * w.quantity;
+      });
+      split = { total: roundMoney(total), shopCount: used.size };
+    }
+
+    return { baskets: baskets.slice(0, PublicService.COMPARE_MAX_BASKETS), split };
   }
 
   /** Which of these dishes the shop serves, and which it doesn't. */
@@ -570,6 +767,10 @@ export class PublicService {
   private static readonly COMPARE_SHOP_CANDIDATES = 40;
   private static readonly COMPARE_RADIUS_METERS = 10000;
   private static readonly COMPARE_MAX_OFFERS = 6;
+  private static readonly COMPARE_MAX_BASKETS = 4;
+  // A dearer row is called better value only when it is at least this much
+  // cheaper per kilo — a few fils' difference isn't worth the customer's eye.
+  private static readonly BEST_VALUE_MARGIN = 0.9;
 
 
   /**
@@ -588,13 +789,39 @@ export class PublicService {
       .limit(25)
       .lean();
 
-    let best: { doc: any; score: number } | null = null;
+    const wanted = normalizeArabic(placeName);
+    let best: { doc: any; score: number; slips: number } | null = null;
     for (const doc of candidates) {
       // Either spelling of the name can be the one the customer used.
       const score = Math.max(similarity(placeName, doc.nameAr || ''), similarity(placeName, doc.name || ''));
-      if (score > (best?.score ?? 0)) best = { doc, score };
+      // «مطعم الماهر» and «مطعم ماهر» score alike (the article is ignored), so
+      // a misspelled name goes to whichever is spelled closer to it.
+      const slips = Math.min(...[doc.nameAr, doc.name].filter(Boolean).map((n: string) => distance(wanted, normalizeArabic(n))));
+      if (score > (best?.score ?? 0) || (best && score === best.score && slips < best.slips)) best = { doc, score, slips };
     }
-    return best && best.score >= NAME_MATCH_THRESHOLD ? best.doc : null;
+    if (best && best.score >= NAME_MATCH_THRESHOLD) return best.doc;
+    return this.findBusinessByMisspelledName(tokens);
+  }
+
+  /** "مطعم هاشن" for «مطعم هاشم»: nothing is spelled that way, so look for the
+   * one shop whose own name is a single letter off. Two such shops is a
+   * guess, and an order sent to the wrong shop is worse than asking. */
+  private async findBusinessByMisspelledName(tokens: string[]) {
+    const own = tokens.filter((t) => !SHOP_KIND_WORDS.has(t)).map((t) => t.replace(/^ال(?=.{4})/, ''));
+    if (own.length === 0 || own.some((t) => t.length < 4)) return null;
+    // Every way one letter can be wrong, as one regex over the longest word.
+    const longest = [...own].sort((a, b) => b.length - a.length)[0];
+    const chars = [...longest].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const near = new RegExp(chars.slice(1).map((_, i) => `${chars.slice(0, i + 1).join('')}.{0,2}${chars.slice(i + 2).join('')}`).join('|'), 'i');
+    const docs = await this.businessModel.find({ $or: [{ name: near }, { nameAr: near }] }).limit(50).lean();
+
+    const hits = docs.filter((doc: any) =>
+      [doc.nameAr, doc.name].filter(Boolean).some((name: string) => {
+        const words = normalizeArabic(name).split(' ').filter((w) => !SHOP_KIND_WORDS.has(w)).map((w) => w.replace(/^ال(?=.{4})/, ''));
+        return words.length === own.length && own.every((t, i) => t === words[i] || (t[0] === words[i][0] && isOneSlip(t, words[i])));
+      }),
+    );
+    return hits.length === 1 ? hits[0] : null;
   }
 
   async searchPlaces(q: string) {
@@ -629,7 +856,7 @@ export class PublicService {
       descriptionAr: dto.descriptionAr?.trim(),
       dealType: dto.dealType,
       value: dto.value,
-      currency: 'SAR',
+      currency: MARKET_CURRENCY_CODE,
       promoCode: dto.promoCode?.trim(),
       source: 'partner_selfserve',
       status: 'pending_review',

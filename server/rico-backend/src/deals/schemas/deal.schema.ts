@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
+import { MARKET_CURRENCY_CODE } from '../../common/constants/brands';
 
 export type DealDocument = HydratedDocument<Deal>;
 
@@ -32,7 +33,7 @@ export class Deal {
   @Prop({ type: Number, default: null })
   value: number | null;
 
-  @Prop({ type: String, default: 'SAR' })
+  @Prop({ type: String, default: MARKET_CURRENCY_CODE })
   currency: string;
 
   @Prop({ type: String, default: null })

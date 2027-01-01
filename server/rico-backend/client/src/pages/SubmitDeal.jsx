@@ -1,8 +1,9 @@
 import { useState, useRef } from 'react';
+import { CURRENCY } from '../currency';
 
 const DEAL_TYPES = [
   { value: 'percent', label: 'نسبة خصم (٪)' },
-  { value: 'fixed', label: 'خصم بمبلغ ثابت (ر.س)' },
+  { value: 'fixed', label: `خصم بمبلغ ثابت (${CURRENCY})` },
   { value: 'bogo', label: 'اشتري واحصل على الثاني مجاناً' },
   { value: 'free_item', label: 'عنصر مجاني' },
   { value: 'bundle', label: 'عرض باقة' },
@@ -92,7 +93,7 @@ export default function SubmitDeal() {
   return (
     <div className="page">
       <div className="card">
-        <h1>أضف عرضك في ريكو</h1>
+        <h1>أضف عرضك في MIVO</h1>
         <p className="subtitle">عرّف عن عرضك أو خصمك — سيتم مراجعته قبل ظهوره للمستخدمين.</p>
 
         <label htmlFor="placeQuery">١. ابحث عن اسم نشاطك التجاري</label>

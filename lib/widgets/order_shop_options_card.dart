@@ -12,7 +12,7 @@ import 'rico_surfaces.dart';
 class OrderShopOptionsCard extends StatelessWidget {
   final List<OrderShopOption> options;
 
-  /// اختار محلاً — يُملأ طلبه منه. null أثناء انشغال ريكو بطلب سابق.
+  /// اختار محلاً — يُملأ طلبه منه. null أثناء انشغال MIVO بطلب سابق.
   final void Function(OrderShopOption option)? onPick;
 
   /// المحل الجاري تجهيز الطلب منه الآن، إن وُجد.

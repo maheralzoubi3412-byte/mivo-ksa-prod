@@ -3,7 +3,7 @@ import { Request } from 'express';
 /// The production origin the app and dashboards are served from. Used when
 /// APP_BASE_URL isn't set so a deploy that predates the variable keeps
 /// working without trusting the request.
-const PRODUCTION_BASE_URL = 'https://app.rico-go.com';
+const PRODUCTION_BASE_URL = 'https://app.mivoksa.tech';
 
 /// The origin to put in links we email (password reset, vendor invite, new
 /// order). Never taken from the request in production: the Host header is

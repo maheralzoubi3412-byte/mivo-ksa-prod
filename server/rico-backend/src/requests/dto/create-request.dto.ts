@@ -84,4 +84,12 @@ export class CreateRequestDto {
   @IsString()
   @Matches(/^[A-Za-z0-9-]{8,64}$/)
   clientRef?: string;
+
+  // What the customer wants the shop to know ("عندي حساسية فستق"). The answer
+  // echoes back what was saved as `customerNote`: the app only says the shop
+  // got it when it sees that, since an older server drops the field silently.
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
 }

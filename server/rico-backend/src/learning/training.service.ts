@@ -24,11 +24,11 @@ const MAX_PROPOSALS = 20;
 const DEFAULT_INTERVAL_HOURS = 24;
 
 /**
- * الجولة اللي يقرأ فيها ريكو فشله ويقترح كيف يتعلّم منه.
+ * الجولة اللي يقرأ فيها MIVO فشله ويقترح كيف يتعلّم منه.
  *
  * تشتغل كل فترة (أو بضغطة من اللوحة)، وكل اللي تنتجه اقتراحات **بانتظار
  * الموافقة** — ما شي منها يوصل مستخدماً قبل ما يوافق المالك. التدريب هنا
- * ليس fine-tune: ريكو يتعلّم بأمثلة تنزرع ببرومبته وبمهن تنضاف لقائمته،
+ * ليس fine-tune: MIVO يتعلّم بأمثلة تنزرع ببرومبته وبمهن تنضاف لقائمته،
  * فالدرس نافذ خلال ثوانٍ وقابل للتراجع بضغطة، بدل جولة تدريب وإصدار جديد.
  */
 @Injectable()
@@ -88,6 +88,7 @@ export class TrainingService implements OnModuleInit, OnModuleDestroy {
           index,
           message: g.message,
           count: g.count,
+          misreadAs: g.sources?.includes('misread') ? g.ricoReply : null,
           dialect: g.dialect ?? 'saudi',
         }));
 

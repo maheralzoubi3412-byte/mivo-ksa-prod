@@ -32,13 +32,13 @@ export class ApproveLessonDto {
 
   /** "example" turns any proposal — a skip, a profession — into an answer
    * the owner wrote themselves: the model called the question out of scope,
-   * the owner knows what Rico should say to it. */
+   * the owner knows what MIVO should say to it. */
   @IsOptional()
   @IsIn(['example'])
   kind?: 'example';
 }
 
-/** What the owner teaches straight from the list of questions Rico didn't
+/** What the owner teaches straight from the list of questions MIVO didn't
  * understand, without waiting for a training run to propose something. */
 export class TeachGapDto {
   @IsOptional()

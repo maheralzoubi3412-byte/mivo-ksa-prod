@@ -1,4 +1,4 @@
-// The rules that decide whether the model's answer is something Rico can act
+// The rules that decide whether the model's answer is something MIVO can act
 // on. Lifted out of classify.service so it can be reused without importing
 // the service: the learning module validates a *proposed* lesson through the
 // exact same gate a live answer goes through, and importing the service there
@@ -7,6 +7,7 @@
 
 import { CATEGORIES, OTHER_TAG_KEYS, RANKS } from './constants/classify.constants';
 import { professionLabel, resolveProfession } from '../professionals/constants/professions.registry';
+import { isJustTheCategory } from './fallback/typo';
 
 export interface OrderItem {
   name: string;
@@ -34,6 +35,29 @@ export interface Intent {
   /** A neighbourhood they named instead of "near me" ("النرجس"), for
    * kind='place' only. */
   area?: string | null;
+
+  // Conditions on a place search, absent unless asked for. `rank` alone can
+  // carry one wish; app builds that know only `rank` still get that one.
+  openNow?: boolean;
+  minRating?: number;
+  maxPrice?: number;
+  maxDistance?: number;
+  /** The order they asked for, when `rank` is taken up by "open_now"
+   * ("ارخص مطعم فاتح هلأ"). */
+  sortBy?: 'cheapest' | 'best_rated';
+}
+
+const CONDITION_RANGES = { minRating: [1, 5], maxPrice: [0.1, 10000], maxDistance: [100, 50000] } as const;
+
+function conditionsFor(raw: any): Partial<Intent> {
+  const out: Partial<Intent> = {};
+  if (raw.openNow === true) out.openNow = true;
+  for (const key of ['minRating', 'maxPrice', 'maxDistance'] as const) {
+    const [min, max] = CONDITION_RANGES[key];
+    if (typeof raw[key] === 'number' && raw[key] >= min && raw[key] <= max) out[key] = raw[key];
+  }
+  if (raw.sortBy === 'cheapest' || raw.sortBy === 'best_rated') out.sortBy = raw.sortBy;
+  return out;
 }
 
 /// A short free-text field from the model, or null. These end up in a
@@ -64,6 +88,27 @@ function parseOrderItems(raw: any): OrderItem[] {
   return items;
 }
 
+/// OpenStreetMap's names for places that have a fixed category. The model
+/// answers "محل ورد" with other + shop=florist about as often as with
+/// "florist"; the fixed one searches Google by type and filters our own shops.
+const FIXED_BY_TAG = new Map(Object.entries({
+  pet: 'pet_store', toys: 'toy_store', jewelry: 'jewelry_store', furniture: 'furniture_store', shoes: 'shoe_store', gift: 'gift_shop',
+  books: 'bookstore', estate_agent: 'real_estate', hardware: 'hardware_store', sports: 'sporting_goods', car_parts: 'auto_parts',
+  dry_cleaning: 'laundry', bureau_de_change: 'money_exchange', gym: 'fitness_centre',
+}));
+
+function fixedCategoryFor(raw: any): any {
+  const value = raw.customTag?.value;
+  if (raw.category !== 'other' || typeof value !== 'string') return raw.category;
+  if ((CATEGORIES as readonly string[]).includes(value)) return value;
+  return FIXED_BY_TAG.get(value) ?? 'other';
+}
+
+function keywordFor(raw: unknown, category: string): string | null {
+  const keyword = shortText(raw);
+  return keyword && isJustTheCategory(keyword, category) ? null : keyword;
+}
+
 // A valid 1-30 position (the most a merged answer lists), or null if
 // absent/out of range — same "drop, don't reject" philosophy as the rest of
 // this function. Whether the position exists on the list the customer is
@@ -75,11 +120,7 @@ function parseReferencedPosition(raw: any): number | null {
 
 // Validates one intent element, or returns null if it's unsalvageable — an
 // invalid element is dropped rather than rejecting the whole message.
-/**
- * [dialect] هي لهجة العلامة السائلة. تلزم المهن وحدها: كلمة زي "سمكري"
- * تعني سبّاكاً بالأردن وسمكري سيارات بالسعودية، والقائمة مكتوبة بالسعودي.
- */
-export function validateIntent(raw: any, dialect?: string): Intent | null {
+export function validateIntent(raw: any): Intent | null {
   if (!raw || typeof raw !== 'object') return null;
 
   if (raw.kind === 'deals') {
@@ -103,7 +144,7 @@ export function validateIntent(raw: any, dialect?: string): Intent | null {
   if (raw.kind === 'professional') {
     // النموذج يرجّع اسم المهنة عربياً كما نطقه العميل، والخادم يحلّه لسلوق —
     // القائمة ما عادت تُحقن بالبرومبت. انظر resolveProfession.
-    const profession = resolveProfession(raw.profession, dialect);
+    const profession = resolveProfession(raw.profession);
     if (!profession) return null;
     return {
       kind: 'professional',
@@ -130,7 +171,7 @@ export function validateIntent(raw: any, dialect?: string): Intent | null {
   // says so; this drops it if the model forgets.
   //
   // There is a third way, and it is the one a conversation produces: the
-  // customer points at a shop Rico just listed ("بدي أطلب من التاني"). The
+  // customer points at a shop MIVO just listed ("بدي أطلب من التاني"). The
   // position is enough on its own — the app holds that list and resolves it
   // to the exact shop, by id, without guessing from a name.
   if (raw.kind === 'order') {
@@ -155,7 +196,7 @@ export function validateIntent(raw: any, dialect?: string): Intent | null {
   }
 
   // "اتصل على مطعم الماهر" — the customer wants the shop's number, to call it
-  // themselves. Rico doesn't place the call: the app finds the shop and hands
+  // themselves. MIVO doesn't place the call: the app finds the shop and hands
   // its number to the phone's dialer. A name or a position on the last list
   // is enough; with neither there's no one to call.
   if (raw.kind === 'call') {
@@ -180,10 +221,10 @@ export function validateIntent(raw: any, dialect?: string): Intent | null {
   // The products are the whole question, so without one there is nothing to
   // compare. A kind of shop is kept only when the customer named one ("أرخص
   // حليب بالبقالات"); otherwise every shop selling it is in the running.
+  // The quantity is kept: «قارن ٣ حليب وجبنة» prices the whole list per shop,
+  // and «اطلبه» fills the basket with as many as were asked for.
   if (raw.kind === 'compare') {
-    const orderItems = parseOrderItems(raw.orderItems)
-      .slice(0, MAX_COMPARE_ITEMS)
-      .map((i) => ({ ...i, quantity: 1 }));
+    const orderItems = parseOrderItems(raw.orderItems).slice(0, MAX_COMPARE_ITEMS);
     if (orderItems.length === 0) return null;
     return {
       kind: 'compare',
@@ -201,7 +242,7 @@ export function validateIntent(raw: any, dialect?: string): Intent | null {
 
   if (raw.kind !== 'place') return null;
 
-  const category = raw.category;
+  const category = fixedCategoryFor(raw);
   if (category !== 'other' && !(CATEGORIES as readonly string[]).includes(category)) return null;
 
   const rank = (RANKS as readonly string[]).includes(raw.rank) ? raw.rank : 'nearest';
@@ -237,7 +278,8 @@ export function validateIntent(raw: any, dialect?: string): Intent | null {
     label,
     referencedPosition,
     profession: null,
-    keyword: shortText(raw.keyword),
+    keyword: keywordFor(raw.keyword, category),
     area: shortText(raw.area),
+    ...conditionsFor(raw),
   };
 }

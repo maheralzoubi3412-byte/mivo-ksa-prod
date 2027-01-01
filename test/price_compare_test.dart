@@ -10,6 +10,7 @@ import 'package:rico_app/screens/chat_screen.dart';
 import 'package:rico_app/services/llm_intent_service.dart';
 import 'package:rico_app/services/intent_service.dart';
 import 'package:rico_app/theme/app_theme.dart';
+import 'package:rico_app/widgets/catalog_flow_card.dart';
 import 'package:rico_app/widgets/chat_composer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,6 +23,12 @@ void main() {
   late List<Map<String, dynamic>> compareBodies;
   late List<String> catalogFetches;
   late List<Map<String, dynamic>> offers;
+
+  // لمقارنة قائمة: الأصناف كما صنّفها الخادم، وجواب /orders/compare كاملاً.
+  // null يعني صنف واحد (جبنة) بعروض [offers].
+  late List<Map<String, dynamic>>? classifiedItems;
+  late Map<String, dynamic>? compareReply;
+  late Map<String, List<Map<String, dynamic>>> catalogs;
 
   Map<String, dynamic> offer(String id, String shop, String product, num price, {num? finalPrice, String? unit, int meters = 800}) => {
         'businessId': id,
@@ -47,15 +54,17 @@ void main() {
         'intents': [
           {
             'kind': 'compare',
-            'orderItems': [
-              {'name': 'جبنة', 'quantity': 1}
-            ],
+            'orderItems': classifiedItems ??
+                [
+                  {'name': 'جبنة', 'quantity': 1}
+                ],
           }
         ],
       });
     }
     if (path == '/orders/compare') {
       compareBodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+      if (compareReply != null) return json(compareReply!);
       return json({
         'comparisons': [
           {'requested': 'جبنة', 'offers': offers}
@@ -65,6 +74,10 @@ void main() {
     if (path.startsWith('/places/') && path.endsWith('/catalog')) {
       final id = path.split('/')[2];
       catalogFetches.add(id);
+      final listed = catalogs[id];
+      if (listed != null) {
+        return json({'businessId': id, 'businessName': 'بقالة النور', 'products': listed, 'deals': []});
+      }
       final o = offers.firstWhere((o) => o['businessId'] == id);
       return json({
         'businessId': id,
@@ -82,6 +95,9 @@ void main() {
   setUp(() {
     compareBodies = [];
     catalogFetches = [];
+    classifiedItems = null;
+    compareReply = null;
+    catalogs = {};
     offers = [
       offer(noor, 'بقالة النور', 'جبنة مثلثات', 12, finalPrice: 7, unit: 'علبة', meters: 2400),
       offer(reem, 'بقالة الريم', 'جبنة بيضاء', 11, meters: 300),
@@ -142,7 +158,7 @@ void main() {
     await tester.pump();
 
     expect(compareBodies.single['items'], [
-      {'name': 'جبنة'}
+      {'name': 'جبنة', 'quantity': 1}
     ]);
     expect(compareBodies.single['lat'], 31.95);
     expect(compareBodies.single.containsKey('categorySlug'), isFalse);
@@ -185,6 +201,151 @@ void main() {
 
     expect(find.textContaining('ما لقيت جبنة عند المحلات القريبة منك'), findsOneWidget);
     expect(find.text('اطلبه'), findsNothing);
+  });
+
+  testWidgets('السعر بالكيلو يبين، والأغلى الأوفر بالكيلو معلَّم ومذكور بالرد', (tester) async {
+    offers = [
+      {...offer(noor, 'بقالة النور', 'جبنة 200غ', 2), 'unitPrice': {'value': 10, 'per': 'كيلو'}},
+      {
+        ...offer(reem, 'بقالة الريم', 'جبنة 1كغ', 6),
+        'unitPrice': {'value': 6, 'per': 'كيلو'},
+        'bestValue': true,
+      },
+    ];
+    await run(tester, () async {
+      await pumpChat(tester);
+      await say(tester, 'قارن لي وين ارخص جبنة');
+    });
+    await tester.pump();
+
+    expect(find.text('10 ر.س/كيلو'), findsOneWidget);
+    expect(find.text('6 ر.س/كيلو'), findsOneWidget);
+    expect(find.text('الأوفر بالكيلو'), findsOneWidget);
+    expect(find.textContaining('الأوفر بالكيلو، بقالة الريم بـ6 ر.س/كيلو'), findsOneWidget);
+  });
+
+  group('قائمة أصناف', () {
+    Map<String, dynamic> line(String requested, String id, String name, num price, int qty) => {
+          'requested': requested,
+          'productId': id,
+          'productName': name,
+          'unit': null,
+          'quantity': qty,
+          'finalPrice': price,
+          'lineTotal': price * qty,
+        };
+
+    setUp(() {
+      classifiedItems = [
+        {'name': 'جبنة', 'quantity': 1},
+        {'name': 'حليب', 'quantity': 2},
+      ];
+      compareReply = {
+        'comparisons': [
+          {
+            'requested': 'جبنة',
+            'quantity': 1,
+            'offers': [offer(reem, 'بقالة الريم', 'جبنة بيضاء', 4), offer(noor, 'بقالة النور', 'جبنة بيضاء', 5)],
+          },
+          {
+            'requested': 'حليب',
+            'quantity': 2,
+            'offers': [offer(noor, 'بقالة النور', 'حليب طازج', 1)],
+          },
+        ],
+        'baskets': [
+          {
+            'businessId': noor,
+            'businessName': 'بقالة النور',
+            'distanceMeters': 900,
+            'lines': [line('جبنة', 'n-cheese', 'جبنة بيضاء', 5, 1), line('حليب', 'n-milk', 'حليب طازج', 1, 2)],
+            'missing': [],
+            'total': 7,
+            'complete': true,
+          },
+        ],
+        'split': {'total': 4, 'shopCount': 2},
+      };
+      catalogs = {
+        noor: [
+          {'id': 'n-cheese', 'name': 'جبنة بيضاء', 'price': 5, 'finalPrice': 5},
+          {'id': 'n-milk', 'name': 'حليب طازج', 'price': 1, 'finalPrice': 1},
+        ],
+      };
+    });
+
+    testWidgets('الجواب أرخص محل عنده القائمة كلها، والكميات تنبعت للخادم', (tester) async {
+      await run(tester, () async {
+        await pumpChat(tester);
+        await say(tester, 'قارن جبنة و٢ حليب');
+      });
+      await tester.pump();
+
+      expect(compareBodies.single['items'], [
+        {'name': 'جبنة', 'quantity': 1},
+        {'name': 'حليب', 'quantity': 2},
+      ]);
+      expect(find.textContaining('أرخص محل عنده قائمتك كلها بقالة النور، المجموع 7 ر.س'), findsOneWidget);
+      expect(find.text('قائمتك كاملة من محل واحد'), findsOneWidget);
+      expect(find.text('جبنة بيضاء، 2× حليب طازج'), findsOneWidget);
+      expect(find.text('اطلب الكل'), findsOneWidget);
+      // شراء كل صنف من أرخص محل يوفّر ٣ ريال — يستاهل يُقال.
+      expect(find.textContaining('توفّر 3 ر.س زيادة، بس من 2 محلات'), findsOneWidget);
+    });
+
+    testWidgets('«اطلب الكل» يجهّز سلّة بكل الأصناف وبالكميات من المحل', (tester) async {
+      await run(tester, () async {
+        await pumpChat(tester);
+        await say(tester, 'قارن جبنة و٢ حليب');
+        await tester.tap(find.text('اطلب الكل'));
+        await settle(tester);
+      });
+      await tester.pump();
+
+      expect(catalogFetches, [noor]);
+      expect(find.textContaining('جهّزت لك قائمتك كلها من بقالة النور'), findsOneWidget);
+      // السلّة نفسها: الحليب باثنين كما طلب، والمجموع ٥ للجبنة + ٢×١ للحليب.
+      final cart = find.byType(CatalogFlowCard);
+      expect(cart, findsOneWidget);
+      Finder shown(Finder f) => find.descendant(of: cart, matching: f);
+      expect(shown(find.text('2')), findsOneWidget);
+      expect(shown(find.text('7 ر.س')), findsWidgets);
+    });
+
+    testWidgets('صنف انباع بين المقارنة والضغط ينشال من السلّة ويُقال', (tester) async {
+      catalogs = {
+        noor: [
+          {'id': 'n-cheese', 'name': 'جبنة بيضاء', 'price': 5, 'finalPrice': 5},
+        ],
+      };
+      await run(tester, () async {
+        await pumpChat(tester);
+        await say(tester, 'قارن جبنة و٢ حليب');
+        await tester.tap(find.text('اطلب الكل'));
+        await settle(tester);
+      });
+      await tester.pump();
+
+      expect(find.textContaining('جهّزت لك الموجود من بقالة النور'), findsOneWidget);
+      expect(find.textContaining('ناقصه "حليب طازج"'), findsOneWidget);
+    });
+
+    testWidgets('ما فيه محل عنده القائمة كلها: يقولها ويسمّي الأقرب لها', (tester) async {
+      final basket = (compareReply!['baskets'] as List).single as Map<String, dynamic>;
+      basket['missing'] = ['خبز'];
+      basket['complete'] = false;
+      compareReply!['split'] = null;
+      await run(tester, () async {
+        await pumpChat(tester);
+        await say(tester, 'قارن جبنة و٢ حليب');
+      });
+      await tester.pump();
+
+      expect(find.textContaining('ما فيه محل قريب عنده قائمتك كلها'), findsOneWidget);
+      expect(find.text('أكثر محل عنده من قائمتك'), findsOneWidget);
+      expect(find.text('اطلب الموجود'), findsOneWidget);
+      expect(find.text('ما عنده: خبز'), findsOneWidget);
+    });
   });
 }
 

@@ -1,3 +1,5 @@
+import '../utils/money.dart';
+
 /// خصم/عرض على مكان معيّن، كما يُرجعه رأس النهاية GET /deals في الخادم.
 class Deal {
   final String id;
@@ -45,13 +47,21 @@ class Deal {
     );
   }
 
+  /// رمز العملة كما يقرأه العميل — كان الرمز الدولي يُلصق كما هو («خصم ٥ SAR»).
+  String get currencyLabel => switch (currency) {
+        'SAR' => 'ر.س',
+        'USD' => r'$',
+        _ => currency,
+      };
+
   /// وصف مختصر لنوع العرض يُستخدم كبديل إذا لم يوجد عنوان مخصص كافٍ.
   String get typeLabel {
     switch (dealType) {
       case 'percent':
         return value != null ? 'خصم ${value!.toStringAsFixed(0)}٪' : 'خصم';
       case 'fixed':
-        return value != null ? 'خصم ${value!.toStringAsFixed(0)} $currency' : 'خصم';
+        // money لا toStringAsFixed(0): خصم نص ريال كان ينقرأ «خصم ١».
+        return value != null ? 'خصم ${money(value!)} $currencyLabel' : 'خصم';
       case 'bogo':
         return 'اشتري واحد واحصل على الثاني مجاناً';
       case 'free_item':

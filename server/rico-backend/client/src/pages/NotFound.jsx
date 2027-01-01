@@ -3,7 +3,7 @@
 // مسار جامع. هذه الصفحة تضمن ألا يرى المستخدم بياضاً أبداً.
 const LINKS = [
   { href: '/vendor/login', title: 'لوحة صاحب النشاط' },
-  { href: '/owner/login', title: 'لوحة ريكو' },
+  { href: '/owner/login', title: 'لوحة MIVO' },
   { href: '/directory', title: 'الأنشطة التجارية' },
   { href: '/', title: 'الصفحة الرئيسية' },
 ];
@@ -14,7 +14,7 @@ export default function NotFound() {
       <div className="card" style={{ maxWidth: 520 }}>
         <h1>الصفحة غير موجودة</h1>
         <p className="subtitle">
-          الرابط <code>{window.location.pathname}</code> ما يقابله صفحة. جرّب أحد هذي:
+          الرابط <code>{window.location.pathname}</code> ما يقابله صفحة. جرّب وحدة من هذي:
         </p>
 
         {LINKS.map((l) => (

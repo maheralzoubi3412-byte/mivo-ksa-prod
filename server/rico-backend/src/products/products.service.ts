@@ -7,6 +7,7 @@ import { ALLOWED_PRODUCT_IMAGE_TYPES, MAX_PRODUCT_IMAGE_BYTES, productImageUrl }
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ListProductDto } from './dto/list-product.dto';
+import { perUnitLabel, pricePerUnit, sizeOfProduct } from '../common/utils/product-size.util';
 
 // Optional text fields arrive as undefined (leave alone), null or '' (clear),
 // or a value. Blank is stored as null so "no brand" has a single spelling.
@@ -112,7 +113,7 @@ export class ProductsService {
       filter.$or = [{ name: pattern }, { sku: pattern }, { brand: pattern }, { keywords: pattern }];
     }
 
-    const [items, total, categories, outOfStock] = await Promise.all([
+    const [items, total, categories, outOfStock, sizing] = await Promise.all([
       this.productModel
         .find(filter)
         .sort({ createdAt: -1 })
@@ -122,9 +123,28 @@ export class ProductsService {
       this.productModel.countDocuments(filter),
       this.productModel.distinct('category', { ...base, category: { $ne: null } }),
       this.productModel.countDocuments({ ...base, inStock: false }),
+      // الاسم والوحدة والحجم بس: كم صنف ما بيعرف MIVO حجمه، فما بيدخل
+      // بمقارنة سعر الكيلو. محل بآلاف الأصناف لسا صفوف صغيرة.
+      this.productModel.find(base, { name: 1, unit: 1, 'attributes.size': 1 }).lean(),
     ]);
 
-    return { items, total, page, limit, categories: (categories as string[]).sort(), outOfStock };
+    const withoutSize = sizing.filter((p: any) => !sizeOfProduct(p)).length;
+
+    return {
+      // السعر بالكيلو أو اللتر متل ما بيشوفه العميل بالمقارنة — null بلا حجم
+      // معروف، فصاحب المحل يعرف أي صنف ناقصه الوزن.
+      items: items.map((p: any) => {
+        const size = sizeOfProduct(p);
+        const value = pricePerUnit(p.finalPrice, size);
+        return { ...p, unitPrice: size && value != null ? { value, per: perUnitLabel(size.dimension) } : null };
+      }),
+      total,
+      page,
+      limit,
+      categories: (categories as string[]).sort(),
+      outOfStock,
+      withoutSize,
+    };
   }
 
   // A whole price list in one go. Each row updates the product it matches —

@@ -28,10 +28,10 @@ describe('learnedExamplesBlock', () => {
   });
 
   it('keeps a dialect-specific lesson out of the other dialect', () => {
-    lessonRegistry.replaceAll([example({ message: 'بدي إشي يسد الجوع', dialect: 'jordanian' })]);
+    lessonRegistry.replaceAll([example({ message: 'بدي إشي يسد الجوع', dialect: 'saudi' })]);
 
-    expect(learnedExamplesBlock('jordanian')).toContain('بدي إشي يسد الجوع');
-    expect(learnedExamplesBlock('saudi')).toBe('');
+    expect(learnedExamplesBlock('saudi')).toContain('بدي إشي يسد الجوع');
+    expect(learnedExamplesBlock('any')).toBe('');
   });
 
   it('writes a reply-only lesson as an answer rather than a search', () => {

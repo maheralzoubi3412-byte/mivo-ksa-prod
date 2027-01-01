@@ -132,7 +132,7 @@ describe('an answer the owner taught', () => {
 
   it('is served as written, without asking the model', async () => {
     lessonRegistry.replaceAll([
-      { message: 'هل توصلون للبيت؟', dialect: 'any', intents: [], reply: 'ريكو ما يوصّل بنفسه، بس المحلات توصّل — قل لي وش تبي.' },
+      { message: 'هل توصلون للبيت؟', dialect: 'any', intents: [], reply: 'MIVO ما يوصّل بنفسه، بس المحلات توصّل — قل لي وش تبي.' },
     ]);
     let called = false;
     const service = serviceWith(async () => {
@@ -142,7 +142,7 @@ describe('an answer the owner taught', () => {
     // Spelling folded: no hamza, ى/ي, extra punctuation.
     const result: any = await service.classify({ message: 'هل توصلون للبيت؟؟' } as any);
     expect(called).toBe(false);
-    expect(result).toMatchObject({ offTopic: true, reply: 'ريكو ما يوصّل بنفسه، بس المحلات توصّل — قل لي وش تبي.' });
+    expect(result).toMatchObject({ offTopic: true, reply: 'MIVO ما يوصّل بنفسه، بس المحلات توصّل — قل لي وش تبي.' });
   });
 
   it('works while the model is down', async () => {
@@ -153,8 +153,8 @@ describe('an answer the owner taught', () => {
     expect(result.intents[0]).toMatchObject({ kind: 'place', category: 'restaurant' });
   });
 
-  it('keeps to its dialect', async () => {
-    lessonRegistry.replaceAll([{ message: 'شو في', dialect: 'jordanian', intents: [], reply: 'أهلين! شو بدك؟' }]);
+  it('ignores a lesson kept in a dialect MIVO no longer answers in', async () => {
+    lessonRegistry.replaceAll([{ message: 'شو في', dialect: 'retired', intents: [], reply: 'أهلين! شو بدك؟' }]);
     let called = false;
     const service = serviceWith(async () => {
       called = true;
@@ -213,13 +213,6 @@ describe('repeated standalone messages', () => {
     const { service, calls } = counting();
     await service.classify({ message: 'أقرب مطعم' } as any);
     await service.classify({ message: 'أقرب مطعم', history: [{ role: 'assistant', content: 'هلا' }] } as any);
-    expect(calls()).toBe(2);
-  });
-
-  it('are not shared between dialects', async () => {
-    const { service, calls } = counting();
-    await service.classify({ message: 'سمكري', brand: 'rico' } as any);
-    await service.classify({ message: 'سمكري', brand: 'tadallal' } as any);
     expect(calls()).toBe(2);
   });
 });

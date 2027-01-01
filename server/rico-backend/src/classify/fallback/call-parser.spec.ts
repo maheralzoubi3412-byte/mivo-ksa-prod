@@ -26,7 +26,7 @@ describe('call intent', () => {
     expect(keywordClassifyInContext(message, none)).toEqual([expect.objectContaining({ kind: 'call', placeName })]);
   });
 
-  it('resolves a position on the list Rico just showed', () => {
+  it('resolves a position on the list MIVO just showed', () => {
     expect(keywordClassifyInContext('اتصل على الثاني', listed)).toEqual([
       expect.objectContaining({ kind: 'call', referencedPosition: 2, placeName: 'مطعم الماهر' }),
     ]);
@@ -51,7 +51,7 @@ describe('call intent', () => {
     expect(keywordClassifyInContext(message, none).some((i) => i.kind === 'call')).toBe(false);
   });
 
-  it('leaves "call them and order" to the order path — Rico sends orders itself', () => {
+  it('leaves "call them and order" to the order path — MIVO sends orders itself', () => {
     expect(keywordClassifyInContext('اتصل على مطعم الماهر واطلب لي شاورما', none).some((i) => i.kind === 'call')).toBe(false);
   });
 

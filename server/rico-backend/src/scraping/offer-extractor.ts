@@ -1,3 +1,5 @@
+import { MARKET_CURRENCY_CODE } from '../common/constants/brands';
+
 /// Pulls offers out of a fetched page.
 ///
 /// Only JSON-LD is read. Sites embed schema.org data specifically so machines
@@ -111,7 +113,7 @@ export function extractOffers(html: string): ExtractedOffer[] {
       // template artefact, and reporting it as a discount would be inventing
       // a saving the shop never offered.
       wasPrice: wasPrice !== null && price !== null && wasPrice > price ? wasPrice : null,
-      currency: textOf(offerNode?.priceCurrency) ?? 'SAR',
+      currency: textOf(offerNode?.priceCurrency) ?? MARKET_CURRENCY_CODE,
     });
   }
 
@@ -120,7 +122,7 @@ export function extractOffers(html: string): ExtractedOffer[] {
 
 /// Offers worth storing: ones stating a real reduction.
 ///
-/// A plain price is not an offer. Rico shows deals, and listing every product
+/// A plain price is not an offer. MIVO shows deals, and listing every product
 /// a shop sells as a "deal" would make the word meaningless to the user.
 export function discountedOnly(offers: ExtractedOffer[]): ExtractedOffer[] {
   return offers.filter((o) => o.price !== null && o.wasPrice !== null);

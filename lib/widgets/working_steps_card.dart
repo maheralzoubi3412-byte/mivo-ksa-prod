@@ -4,7 +4,7 @@ import '../theme/app_theme.dart';
 import 'rico_surfaces.dart';
 import 'typing_dots.dart';
 
-/// بطاقة "ريكو يشتغل الحين…" — محاكاة بصرية لتقدّم البحث أثناء انتظار
+/// بطاقة "MIVO يشتغل الحين…" — محاكاة بصرية لتقدّم البحث أثناء انتظار
 /// النتيجة الفعلية. الرسالة كاملة تُستبدل بالنتائج الحقيقية فور وصولها، لذا
 /// هذه البطاقة مؤقتة بحتة ولا تدّعي أرقاماً غير معروفة فعلياً (مثل عدد
 /// الأماكن المفحوصة) — الخطوات نصوص عامة صحيحة دائماً.
@@ -58,7 +58,7 @@ class _WorkingStepsCardState extends State<WorkingStepsCard> {
         children: [
           const Row(
             children: [
-              Text('ريكو يشتغل الحين', style: RicoText.labelStrong),
+              Text('شغّال الحين…', style: RicoText.labelStrong),
               SizedBox(width: 8),
               TypingDots(dotSize: 5),
             ],

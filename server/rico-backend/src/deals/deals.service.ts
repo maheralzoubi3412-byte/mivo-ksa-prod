@@ -8,6 +8,7 @@ import { CreateDealDto } from './dto/create-deal.dto';
 import { WeatherService } from '../weather/weather.service';
 import { CATEGORY_AFFINITY, WEATHER_AFFINITY_FACTOR, WeatherSnapshot } from '../weather/weather.constants';
 import { SCRAPED_SOURCE, SCRAPED_RANK_PENALTY } from '../scraping/scraping.constants';
+import { MARKET_CURRENCY_CODE } from '../common/constants/brands';
 
 // A deal a vendor restricted to certain weather is only shown in it. When we
 // don't know the weather — no key, API down — every deal is shown: failing
@@ -135,7 +136,7 @@ export class DealsService {
       descriptionAr: dto.descriptionAr ?? null,
       dealType: dto.dealType,
       value: dto.value ?? null,
-      currency: dto.currency ?? 'SAR',
+      currency: dto.currency ?? MARKET_CURRENCY_CODE,
       promoCode: dto.promoCode ?? null,
       startsAt: dto.startsAt !== undefined ? new Date(dto.startsAt) : null,
       endsAt: dto.endsAt !== undefined ? new Date(dto.endsAt) : null,

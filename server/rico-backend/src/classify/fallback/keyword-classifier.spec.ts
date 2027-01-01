@@ -78,7 +78,7 @@ describe('keywordClassify', () => {
     ]);
   });
 
-  it('an order from "the second one" points at the list Rico just showed', () => {
+  it('an order from "the second one" points at the list MIVO just showed', () => {
     expect(keywordClassify('بدي اطلب من الثاني ٣ شاورما')).toEqual([
       expect.objectContaining({ kind: 'order', referencedPosition: 2, orderItems: [{ name: 'شاورما', quantity: 3 }] }),
     ]);
@@ -99,7 +99,9 @@ describe('keywordClassify', () => {
     'هل البندول يتعارض مع المضاد الحيوي',
     'مرحبا',
     'شكرا',
-    'يعطيك العافية تدلل',
+    'يعطيك العافية MIVO',
+    'يعطيك العافية ميفو',
+    'يعطيك العافية ريكو',
     'تقدر تحجز لي موعد بالاحوال؟',
     'اخوي سباك وشغله نظيف',
     'امبارح اكلت بمطعم وكان زفت',
@@ -154,7 +156,7 @@ describe('orders against the agent corpus', () => {
     ['ابي من حلويات سعد الدين كيلو بسبوسة ونص كيلو معمول', 'حلويات سعد الدين', [['كيلو بسبوسة', 1], ['نص كيلو معمول', 1]]],
     ['٢ كابتشينو من ستاربكس', 'ستاربكس', [['كابتشينو', 2]]],
     ['مرحبا، من غاز العتيبي جرة غاز وحدة', 'غاز العتيبي', [['جرة غاز', 1]]],
-    ['ريكو ابي اطلب من ماكدونالدز بيق ماك اثنين لا لا ثلاثة وماك فلوري', 'ماكدونالدز', [['بيق ماك', 3], ['ماك فلوري', 1]]],
+    ['MIVO ابي اطلب من ماكدونالدز بيق ماك اثنين لا لا ثلاثة وماك فلوري', 'ماكدونالدز', [['بيق ماك', 3], ['ماك فلوري', 1]]],
   ])('basket: %s', (msg, shop, items) => {
     const order = keywordClassify(msg as string).find((i) => i.kind === 'order');
     expect(order?.placeName).toBe(shop);
@@ -246,13 +248,13 @@ describe('ClassifyService when the model is unavailable', () => {
     );
 
   it('answers from the keyword table on a 429', async () => {
-    const result = await failing(429).classify({ message: 'بدي قاعة افراح', brand: 'tadallal' } as any);
+    const result = await failing(429).classify({ message: 'بدي قاعة افراح', brand: 'rico' } as any);
     expect(result.offTopic).toBe(false);
     expect(result.intents[0]).toMatchObject({ kind: 'place', category: 'other', label: 'قاعة أفراح' });
   });
 
   it('still fails when the table does not understand either, so the app replies itself', async () => {
-    await expect(failing(429).classify({ message: 'هلا والله', brand: 'rico' } as any)).rejects.toBeInstanceOf(HttpException);
+    await expect(failing(429).classify({ message: 'حلمت مبارح حلم غريب', brand: 'rico' } as any)).rejects.toBeInstanceOf(HttpException);
   });
 
   it('answers from the table when the model said it did not understand', async () => {
@@ -260,7 +262,7 @@ describe('ClassifyService when the model is unavailable', () => {
       { complete: async () => ({ content: JSON.stringify({ offTopic: true, notUnderstood: true, reply: 'ما فهمتك', intents: [] }) }) } as unknown as LlmService,
       learning,
     );
-    const result = await service.classify({ message: 'وين في بنشر قريب', brand: 'tadallal' } as any);
+    const result = await service.classify({ message: 'وين في بنشر قريب', brand: 'rico' } as any);
     expect(result.offTopic).toBe(false);
     expect(result.intents[0]).toMatchObject({ customTag: { value: 'tire_shop' } });
   });
@@ -273,7 +275,7 @@ describe('ClassifyService when the model is unavailable', () => {
       } as unknown as LlmService,
       { record: async (g: { message: string }) => void recorded.push(g.message) } as unknown as LearningService,
     );
-    const result = await service.classify({ message: 'احجزلي طيران للقاهرة', brand: 'tadallal' } as any);
+    const result = await service.classify({ message: 'احجزلي طيران للقاهرة', brand: 'rico' } as any);
     expect(result.offTopic).toBe(false);
     expect(result.intents[0]).toMatchObject({ kind: 'place', category: 'travel_agency' });
     expect(recorded).toEqual(['احجزلي طيران للقاهرة']);

@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/place_result.dart';
+import '../models/remembered_place.dart';
 import '../services/intent_service.dart';
+import '../services/place_memory_service.dart';
+import '../services/visit_reminders.dart';
+import '../services/place_reasons.dart';
 import '../theme/app_theme.dart';
 import 'place_photo.dart';
 import 'rico_surfaces.dart';
+import 'remembered_chip.dart';
 
 /// بطاقة الترشيح الأول المميّزة — أبرز عنصر بصري في المحادثة: صورة كبيرة،
 /// حافة خضراء، شريحة ذهبية، وظل مرفوع. صورتها أعرض من صور بقية النتائج عمداً
@@ -18,34 +23,42 @@ class RecommendedPickCard extends StatelessWidget {
   final QueryIntent intent;
   final VoidCallback onOrder;
 
+  /// سبب من تجربة العميل («طلبت منه 3 مرات وعجبك») — يحل محل سبب الترتيب،
+  /// لأن هاد هو اللي حطّه أول فعلاً.
+  final String? personalReason;
+
+  /// كل اللي معروض معه — «الأقرب» بتنقال بس لمن هو فعلاً الأقرب بينهم.
+  final List<PlaceResult> shown;
+
   const RecommendedPickCard({
     super.key,
     required this.place,
     required this.intent,
     required this.onOrder,
+    this.personalReason,
+    this.shown = const [],
   });
 
-  String get _reasonAr {
-    switch (intent.rank) {
-      case RankMode.cheapest:
-        return place.priceLevel != null
-            ? 'الأرخص ضمن ${intent.label} القريبة منك حسب بيانات الأسعار المتوفرة'
-            : 'الأقرب لك ضمن ${intent.label} — والأقرب غالباً أوفر لأنك توفّر وقت ومشوار';
-      case RankMode.bestRated:
-        return place.rating != null
-            ? 'الأعلى تقييماً (${place.rating!.toStringAsFixed(1)}) ضمن ${intent.label} القريبة منك'
-            : 'أفضل خيار متاح ضمن ${intent.label} القريبة منك';
-      case RankMode.openNow:
-        return 'من أقرب ${intent.label} المتأكّد أنها مفتوحة الحين';
-      case RankMode.nearest:
-        return 'الأقرب لموقعك الحالي ضمن ${intent.label}';
-    }
+  String get _reasonAr =>
+      personalReason != null ? 'من تجربتك: $personalReason' : whyFirst(place, intent, shown);
+
+  /// الشارة بتقول نفس السبب: «الأفضل تقييمًا» على محل طلع لأنه الأقرب غلط.
+  Widget get _badge {
+    if (personalReason != null) return const RicoBadge(label: 'حسب تجربتك', icon: Icons.favorite_rounded);
+    return switch (intent.rank) {
+      RankMode.bestRated when place.rating != null => const RicoBadge(label: 'الأفضل تقييمًا', icon: Icons.star_rounded),
+      RankMode.cheapest when place.priceLevel != null || place.fitsBudget == true =>
+        const RicoBadge(label: 'الأوفر', icon: Icons.savings_rounded),
+      RankMode.openNow when place.isOpenNow == true => const RicoBadge(label: 'فاتح الحين', icon: Icons.schedule_rounded),
+      _ => const RicoBadge(label: 'ترشيحي لك', icon: Icons.thumb_up_rounded),
+    };
   }
 
-  Future<void> _openDirections() async {
+  Future<void> _openDirections(BuildContext context) async {
+    await VisitReminders.askOnce(context, place);
     final uri = Uri.parse(place.directionsUrl);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (await canLaunchUrl(uri) && await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      await PlaceMemoryService().remember(place, MemoryKind.directions);
     }
   }
 
@@ -70,7 +83,7 @@ class RecommendedPickCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const RicoBadge(label: 'ترشيح ريكو', icon: Icons.verified_rounded),
+                _badge,
                 const Spacer(),
                 Text('الخيار الأول', style: RicoText.caption.copyWith(color: RicoColors.primaryDeep)),
               ],
@@ -92,10 +105,9 @@ class RecommendedPickCard extends StatelessWidget {
                   Text(place.address, style: RicoText.caption),
                 ],
                 const SizedBox(height: 11),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
+                RememberedMetaRow(
+                  placeId: place.osmId,
+                  chips: [
                     if (place.distanceMeters != null) MetaChip(icon: Icons.near_me_rounded, label: place.distanceLabel),
                     if (place.rating != null)
                       MetaChip(
@@ -145,7 +157,7 @@ class RecommendedPickCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: _openDirections,
+                        onPressed: () => _openDirections(context),
                         icon: const Icon(Icons.directions_rounded, size: 17),
                         label: const Text('الاتجاهات'),
                       ),

@@ -424,7 +424,7 @@ class _TotalCard extends StatelessWidget {
 }
 
 /// خمس نجوم يقيّم فيها العميل طلبه، وتعليق اختياري. التقييم يتجمّع على المحل
-/// ويرتّب محلات ريكو بـ«الأعلى تقييماً».
+/// ويرتّب محلات MIVO بـ«الأعلى تقييماً».
 class _RatingCard extends StatefulWidget {
   final int? stars;
   final Future<void> Function(int stars, String? comment) onRate;

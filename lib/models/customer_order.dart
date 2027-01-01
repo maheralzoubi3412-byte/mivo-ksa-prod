@@ -137,7 +137,7 @@ class CustomerOrder {
   /// اليوم، لا على لقطة قديمة قد يكون بعضها ما عاد موجود).
   String get reorderText {
     final items = lines.where((l) => l.label.trim().isNotEmpty).map((l) => '${l.quantity} ${l.label}').join('، ');
-    return items.isEmpty ? 'بدي أطلب من $businessName' : 'اطلب لي من $businessName $items';
+    return items.isEmpty ? 'أبي أطلب من $businessName' : 'اطلب لي من $businessName $items';
   }
 
   int get itemCount => lines.fold(0, (sum, line) => sum + line.quantity);

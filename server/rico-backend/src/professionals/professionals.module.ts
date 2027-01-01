@@ -8,6 +8,7 @@ import { ProfessionsService } from './professions.service';
 import { ProfessionalsController } from './professionals.controller';
 import { CustomersModule } from '../customers/customers.module';
 import { MailerModule } from '../mailer/mailer.module';
+import { ModerationModule } from '../moderation/moderation.module';
 import { fileUploadLimiter, professionalRequestLimiter } from '../common/middleware/rate-limiters';
 
 @Module({
@@ -21,6 +22,8 @@ import { fileUploadLimiter, professionalRequestLimiter } from '../common/middlew
     // their profile) and the auth guard.
     CustomersModule,
     MailerModule,
+    // Search hides blocked people and reported cards; requests refuse both.
+    ModerationModule,
   ],
   controllers: [ProfessionalsController],
   providers: [ProfessionalsService, ProfessionsService],

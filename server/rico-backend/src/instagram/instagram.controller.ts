@@ -84,6 +84,6 @@ export class InstagramCallbackController {
       if (typeof value === 'string' && value) params.set(key, value);
     }
     const target = JSON.stringify(`/vendor/instagram/complete?${params.toString()}`).replace(/</g, '\\u003c');
-    return `<!doctype html><meta charset="utf-8"><title>Rico</title><script>location.replace(${target});</script>`;
+    return `<!doctype html><meta charset="utf-8"><title>MIVO</title><script>location.replace(${target});</script>`;
   }
 }

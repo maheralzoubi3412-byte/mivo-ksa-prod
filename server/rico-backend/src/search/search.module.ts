@@ -1,3 +1,4 @@
+import { MongooseModule } from '@nestjs/mongoose';
 import { MiddlewareConsumer, Module, NestModule, RequestMethod } from '@nestjs/common';
 import cors from 'cors';
 import { searchLimiter } from '../common/middleware/rate-limiters';
@@ -7,9 +8,16 @@ import { BusinessesModule } from '../businesses/businesses.module';
 import { ProductsModule } from '../products/products.module';
 import { ApiUsageModule } from '../api-usage/api-usage.module';
 import { PhotosModule } from '../photos/photos.module';
+import { SearchGap, SearchGapSchema } from '../public/schemas/search-gap.schema';
 
 @Module({
-  imports: [BusinessesModule, ProductsModule, ApiUsageModule, PhotosModule],
+  imports: [
+    MongooseModule.forFeature([{ name: SearchGap.name, schema: SearchGapSchema }]),
+    BusinessesModule,
+    ProductsModule,
+    ApiUsageModule,
+    PhotosModule,
+  ],
   controllers: [SearchController],
   providers: [SearchService],
 })

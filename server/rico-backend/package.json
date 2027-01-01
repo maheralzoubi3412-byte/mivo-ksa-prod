@@ -2,7 +2,7 @@
   "name": "rico-backend",
   "version": "2.0.0",
   "private": true,
-  "description": "Rico local-discovery backend (NestJS): business/product/discount catalog, geo place+deal search, and Arabic multi-intent classification.",
+  "description": "MIVO local-discovery backend (NestJS): business/product/discount catalog, geo place+deal search, and Arabic multi-intent classification.",
   "scripts": {
     "build": "nest build && npm install --prefix client --include=dev && npm run build --prefix client",
     "start": "node dist/main.js",

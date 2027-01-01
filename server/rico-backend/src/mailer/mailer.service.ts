@@ -3,12 +3,12 @@ import { OtpPurpose } from '../customers/schemas/customer-otp.schema';
 import { brandFor } from '../common/constants/brands';
 
 const SUBJECT_BY_PURPOSE: Record<'invite' | 'reset', string> = {
-  invite: 'دعوة لإدارة نشاطك التجاري في ريكو',
-  reset: 'إعادة تعيين كلمة المرور - لوحة ريكو',
+  invite: 'دعوة لإدارة نشاطك التجاري في MIVO',
+  reset: 'إعادة تعيين كلمة المرور - لوحة MIVO',
 };
 
 const INTRO_BY_PURPOSE: Record<'invite' | 'reset', string> = {
-  invite: 'تمت دعوتك لإدارة نشاطك التجاري على ريكو. اضغط الرابط التالي لتعيين كلمة مرورك (صالح لمدة 24 ساعة):',
+  invite: 'تمت دعوتك لإدارة نشاطك التجاري على MIVO. اضغط الرابط التالي لتعيين كلمة مرورك (صالح لمدة 24 ساعة):',
   reset: 'اضغط الرابط التالي لإعادة تعيين كلمة مرورك (صالح لمدة 24 ساعة):',
 };
 
@@ -181,6 +181,7 @@ export class MailerService {
     customerPhone,
     items,
     total,
+    customerNote,
     brand,
     dashboardUrl,
   }: {
@@ -191,6 +192,7 @@ export class MailerService {
     customerPhone: string;
     items: { label: string; quantity: number }[];
     total: number;
+    customerNote?: string | null;
     brand?: string;
     dashboardUrl: string;
   }): Promise<void> {
@@ -210,6 +212,7 @@ export class MailerService {
     <div style="padding:24px 22px">
       <p style="margin:0 0 14px;font-size:15px;line-height:1.7">وصلك طلب جديد <b style="direction:ltr;display:inline-block">#${escapeHtml(reference)}</b>:</p>
       <ul style="margin:0 0 14px;padding:0 18px 0 0">${lines}</ul>
+      ${customerNote ? `<p style="margin:0 0 14px;padding:12px 14px;background:#FFF6E0;border-radius:12px;font-size:15px;font-weight:700;color:#8A6410">ملاحظة العميل: ${escapeHtml(customerNote)}</p>` : ''}
       ${total > 0 ? `<p style="margin:0 0 14px;font-size:15px;font-weight:700;color:#00532A">الإجمالي: ${total} ${currency}</p>` : ''}
       <div style="margin:0 0 16px;padding:14px 16px;background:#EBF4EF;border:1px solid #D7E8DE;border-radius:12px">
         <p style="margin:0 0 4px;font-size:15px;font-weight:700;color:#00532A">${escapeHtml(customerName)}</p>
@@ -264,6 +267,55 @@ export class MailerService {
     });
   }
 
+  // A user reported a card, a review or a shop. Goes to whoever runs the
+  // platform, not to a queue nobody watches: App Store guideline 1.2 gives
+  // 24 hours to act on objectionable content, and a dashboard row alone
+  // starts that clock with nobody looking at it.
+  async sendContentReportEmail({
+    to,
+    reportId,
+    targetLabel,
+    reasonLabel,
+    note,
+    snapshot,
+    reporterLabel,
+    dashboardUrl,
+    brandName,
+  }: {
+    to: string;
+    reportId: string;
+    targetLabel: string;
+    reasonLabel: string;
+    note: string | null;
+    snapshot: string | null;
+    reporterLabel: string;
+    dashboardUrl: string;
+    brandName: string;
+  }): Promise<void> {
+    await this.send({
+      email: to,
+      subject: `بلاغ جديد على محتوى في ${brandName}`,
+      html: `<div dir="rtl" style="margin:0;padding:24px;background:#FAF8F5;font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;color:#39424B">
+  <div style="max-width:520px;margin:0 auto;background:#FFFFFF;border:1px solid #E8E3DA;border-radius:18px;overflow:hidden">
+    <div style="background:#B3261E;padding:18px 22px;color:#FFFFFF;font-size:17px;font-weight:700">بلاغ محتوى — ${brandName}</div>
+    <div style="padding:24px 22px">
+      <p style="margin:0 0 16px;font-size:15px;line-height:1.7">وصل بلاغ جديد، ولازم يتراجع خلال ٢٤ ساعة.</p>
+      <div style="margin:0 0 16px;padding:16px;background:#FDECEA;border:1px solid #F5C6C2;border-radius:12px">
+        <p style="margin:0 0 6px;font-size:14px"><strong>المُبلَّغ عنه:</strong> ${escapeHtml(targetLabel)}</p>
+        <p style="margin:0 0 6px;font-size:14px"><strong>السبب:</strong> ${escapeHtml(reasonLabel)}</p>
+        <p style="margin:0 0 6px;font-size:14px"><strong>المُبلِّغ:</strong> ${escapeHtml(reporterLabel)}</p>
+        ${note ? `<p style="margin:10px 0 0;font-size:14px;line-height:1.7"><strong>ملاحظته:</strong> ${escapeHtml(note)}</p>` : ''}
+      </div>
+      ${snapshot ? `<div style="margin:0 0 16px;padding:14px;background:#F4F2EE;border:1px solid #E8E3DA;border-radius:12px"><p style="margin:0 0 6px;font-size:12px;color:#6E7883">نص المحتوى وقت البلاغ:</p><p style="margin:0;font-size:14px;line-height:1.7;white-space:pre-wrap">${escapeHtml(snapshot.slice(0, 600))}</p></div>` : ''}
+      <p style="margin:0 0 16px;font-size:14px"><a href="${dashboardUrl}" style="color:#006C35">افتح قائمة البلاغات في اللوحة</a></p>
+      <p style="margin:0;font-size:12px;color:#A0A8B1">رقم البلاغ: ${escapeHtml(reportId)}</p>
+    </div>
+  </div>
+</div>`,
+      devLine: `content report ${reportId}: ${targetLabel} — ${reasonLabel}`,
+    });
+  }
+
   private async send({
     email,
     subject,
@@ -296,7 +348,7 @@ export class MailerService {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: process.env.RESEND_FROM_EMAIL || 'Rico <onboarding@resend.dev>',
+        from: process.env.RESEND_FROM_EMAIL || 'MIVO <onboarding@resend.dev>',
         to: [email],
         subject,
         html,

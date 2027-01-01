@@ -56,9 +56,12 @@ export async function exchangeCode(code: string): Promise<{ accessToken: string;
   });
 
   if (!response.ok) throw new Error(`instagram_code_exchange_failed:${response.status}`);
-  const data = await response.json();
+  // Named at the parse site because response.json() is typed `unknown`, and
+  // left `unknown` field by field: the throw below is what decides whether
+  // Instagram really sent a token, and String() is what decides its type.
+  const data = (await response.json()) as { access_token?: unknown; user_id?: unknown };
   if (!data?.access_token || !data?.user_id) throw new Error('instagram_code_exchange_malformed');
-  return { accessToken: data.access_token, igUserId: String(data.user_id) };
+  return { accessToken: String(data.access_token), igUserId: String(data.user_id) };
 }
 
 /// Short-lived token -> 60-day token. Called immediately after the exchange:
@@ -73,9 +76,9 @@ export async function exchangeForLongLived(shortToken: string): Promise<{ access
 
   const response = await fetch(`${GRAPH_URL}/access_token?${params}`);
   if (!response.ok) throw new Error(`instagram_long_lived_failed:${response.status}`);
-  const data = await response.json();
+  const data = (await response.json()) as { access_token?: unknown; expires_in?: unknown };
   if (!data?.access_token) throw new Error('instagram_long_lived_malformed');
-  return { accessToken: data.access_token, expiresInSeconds: Number(data.expires_in) || 60 * 24 * 60 * 60 };
+  return { accessToken: String(data.access_token), expiresInSeconds: Number(data.expires_in) || 60 * 24 * 60 * 60 };
 }
 
 /// Extends a still-valid long-lived token for another 60 days.
@@ -83,16 +86,16 @@ export async function refreshLongLived(token: string): Promise<{ accessToken: st
   const params = new URLSearchParams({ grant_type: 'ig_refresh_token', access_token: token });
   const response = await fetch(`${GRAPH_URL}/refresh_access_token?${params}`);
   if (!response.ok) throw new Error(`instagram_refresh_failed:${response.status}`);
-  const data = await response.json();
+  const data = (await response.json()) as { access_token?: unknown; expires_in?: unknown };
   if (!data?.access_token) throw new Error('instagram_refresh_malformed');
-  return { accessToken: data.access_token, expiresInSeconds: Number(data.expires_in) || 60 * 24 * 60 * 60 };
+  return { accessToken: String(data.access_token), expiresInSeconds: Number(data.expires_in) || 60 * 24 * 60 * 60 };
 }
 
 export async function fetchProfile(token: string): Promise<{ username: string }> {
   const response = await fetch(`${GRAPH_URL}/me?fields=user_id,username&access_token=${encodeURIComponent(token)}`);
   if (!response.ok) throw new Error(`instagram_profile_failed:${response.status}`);
-  const data = await response.json();
-  return { username: data?.username ?? 'unknown' };
+  const data = (await response.json()) as { username?: unknown };
+  return { username: typeof data?.username === 'string' ? data.username : 'unknown' };
 }
 
 /// The vendor's own recent posts, captions included — the whole reason this
@@ -106,9 +109,9 @@ export async function fetchMedia(token: string): Promise<InstagramMedia[]> {
 
   const response = await fetch(`${GRAPH_URL}/me/media?${params}`);
   if (!response.ok) throw new Error(`instagram_media_failed:${response.status}`);
-  const data = await response.json();
+  const data = (await response.json()) as { data?: any[] };
 
-  return ((data?.data as any[]) ?? []).map((m) => ({
+  return (data?.data ?? []).map((m) => ({
     id: String(m.id),
     caption: typeof m.caption === 'string' ? m.caption : null,
     permalink: String(m.permalink ?? ''),

@@ -6,7 +6,7 @@ import 'rico_surfaces.dart';
 
 /// شاشة البداية داخل المحادثة — تُعرض بدل قائمة الرسائل حين تكون المحادثة
 /// فارغة تماماً، بدل فقاعة ترحيب نصية طويلة. تعطي الهوية مساحة تتنفّس فيها،
-/// وتقدّم أمثلة قابلة للنقر تعلّم المستخدم كيف يخاطب ريكو فعلياً.
+/// وتقدّم أمثلة قابلة للنقر تعلّم المستخدم كيف يخاطب MIVO فعلياً.
 class WelcomeHero extends StatelessWidget {
   /// يُستدعى بنص الاقتراح كما لو كتبه المستخدم بنفسه — لا فلترة وهمية.
   final void Function(String prompt) onPickSuggestion;
@@ -33,7 +33,7 @@ class WelcomeHero extends StatelessWidget {
         children: [
           const RicoAvatar(size: 68),
           const SizedBox(height: 18),
-          Text('ريكو', style: RicoText.display.copyWith(fontSize: 27)),
+          Text('MIVO', style: RicoText.display.copyWith(fontSize: 27)),
           const SizedBox(height: 6),
           Text(
             'مساعدك الذكي يدلّك على أقرب مكان\nوأفضل عرض حسب موقعك',

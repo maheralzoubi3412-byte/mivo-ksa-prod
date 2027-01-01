@@ -35,6 +35,12 @@ class RequestFlow {
   /// الطلب") يتوقّف عندها: سلّة ناقصة يراجعها هو قبل ما توصل المحل.
   final List<String> missingItems;
 
+  /// ملاحظة وافق العميل تنبعت للمحل مع الطلب («عندي حساسية فستق»).
+  final String? note;
+
+  /// انرسل الطلب والملاحظة ما وصلت: لازم يعرف، ويحكيها للمحل بنفسه.
+  final bool noteMissed;
+
   /// معرّف محاولة الإرسال لهذي السلّة بالذات. إعادة «أكّد» بعد مهلة ترسله
   /// نفسه، فلو كان الخادم حفظ الطلب الأول يرجعه بدل ما يسجّل طلب ثاني.
   /// يتجدد مع أي تعديل على السلّة: سلّة مختلفة طلب مختلف.
@@ -50,6 +56,8 @@ class RequestFlow {
     this.customerPhone,
     this.errorMessage,
     this.missingItems = const [],
+    this.note,
+    this.noteMissed = false,
     String? clientRef,
   }) : clientRef = clientRef ?? newClientRef();
 
@@ -75,6 +83,9 @@ class RequestFlow {
     String? customerPhone,
     String? errorMessage,
     bool clearError = false,
+    String? note,
+    bool clearNote = false,
+    bool? noteMissed,
   }) {
     return RequestFlow(
       catalog: catalog,
@@ -86,6 +97,8 @@ class RequestFlow {
       customerPhone: customerPhone ?? this.customerPhone,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       missingItems: missingItems,
+      note: clearNote ? null : (note ?? this.note),
+      noteMissed: noteMissed ?? this.noteMissed,
       clientRef: cart == null || identical(cart, this.cart) ? clientRef : null,
     );
   }
@@ -112,6 +125,9 @@ class CatalogFlowActions {
   /// يُطلب حين يضغط زائر زر التأكيد — يفتح ورقة الدخول.
   final VoidCallback? onRequestLogin;
 
+  /// ملاحظة للمحل مع الطلب، و null لإلغائها.
+  final void Function(String? note)? onNoteChanged;
+
   /// الرجوع من المراجعة إلى التصفّح.
   final VoidCallback? onBack;
 
@@ -124,6 +140,7 @@ class CatalogFlowActions {
     this.onToggleShowAll,
     this.onConfirm,
     this.onRequestLogin,
+    this.onNoteChanged,
     this.onBack,
   });
 }

@@ -7,6 +7,7 @@ import '../models/customer.dart';
 import '../models/request_flow.dart';
 import '../services/auth_store.dart';
 import '../theme/app_theme.dart';
+import 'diet_notice.dart';
 import 'rico_surfaces.dart';
 import '../utils/money.dart';
 
@@ -669,6 +670,12 @@ class _Review extends StatelessWidget {
             const SizedBox(height: 4),
             _TotalRow(cart: flow.cart),
             const SizedBox(height: 12),
+            OrderPersonalNotes(
+              businessId: flow.catalog.businessId,
+              items: [for (final line in flow.cart.lines) line.label],
+              note: flow.note,
+              onNoteChanged: submitting ? null : actions.onNoteChanged,
+            ),
             if (customer != null) _AccountRecap(customer: customer) else const _SignInInvite(),
             if (flow.errorMessage != null) ...[
               const SizedBox(height: 10),
@@ -853,6 +860,16 @@ class _Submitted extends StatelessWidget {
             ),
           ],
         ),
+        if (flow.note != null) ...[
+          const SizedBox(height: 10),
+          PersonalNoteBox(
+            text: flow.noteMissed
+                ? 'ملاحظتك ما وصلت المحل: «${flow.note}». قل لهم عنها لما يتواصلوا معك.'
+                : 'وصلتهم ملاحظتك: «${flow.note}»',
+            icon: flow.noteMissed ? Icons.warning_amber_rounded : Icons.check_rounded,
+            warning: flow.noteMissed,
+          ),
+        ],
         if (cart.isNotEmpty) ...[
           const SizedBox(height: 12),
           // ملخّص ما طُلب يبقى في المحادثة: بعد أيام يعود المستخدم للرسالة

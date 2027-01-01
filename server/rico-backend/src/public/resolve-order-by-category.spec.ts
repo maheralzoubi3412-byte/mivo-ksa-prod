@@ -9,7 +9,7 @@ import { CatalogGap, CatalogGapDocument, CatalogGapSchema } from './schemas/cata
 import { CustomerRequest, CustomerRequestDocument, CustomerRequestSchema } from '../requests/schemas/request.schema';
 
 // "وصّلي من مطعم وجبتين شاورما" — the customer names a kind of shop and the
-// dishes, never a shop. Rico does not choose for them: it offers the nearby
+// dishes, never a shop. MIVO does not choose for them: it offers the nearby
 // shops, ordered by how much of the order each can actually serve, and the
 // customer taps one. Choosing silently would hide that a nearer shop exists,
 // or that another one has the whole order.

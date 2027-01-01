@@ -8,7 +8,7 @@ import { SearchGap, SearchGapDocument, SearchGapSchema } from './schemas/search-
 import { CatalogGap, CatalogGapDocument, CatalogGapSchema } from './schemas/catalog-gap.schema';
 import { CustomerRequest, CustomerRequestDocument, CustomerRequestSchema } from '../requests/schemas/request.schema';
 
-// "بدي وصي من مطعم الماهر وجبة" — the shop is named, the dish is not. Rico
+// "بدي وصي من مطعم الماهر وجبة" — the shop is named, the dish is not. MIVO
 // has to open the menu and choose, and every branch of that choice is here.
 describe('PublicService.resolveOrder — choosing the dish', () => {
   let mongod: MongoMemoryServer;

@@ -1,5 +1,5 @@
 /**
- * يشغّل أسئلة الوكلاء (scripts/agent-corpus) على فهم ريكو الاحتياطي
+ * يشغّل أسئلة الوكلاء (scripts/agent-corpus) على فهم MIVO الاحتياطي
  * بالكلمات، ويطبع كل سؤال ما فهمه صح.
  *
  * Free and instant — no model call, no database. Run it after any change to

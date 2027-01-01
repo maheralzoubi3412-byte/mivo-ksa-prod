@@ -38,8 +38,8 @@ void main() {
 
   group('قراءة الطلب', () {
     test('يضمّ رابط صورة الصنف لأصل الخادم', () {
-      final order = CustomerOrder.fromJson(apiOrder(), baseUrl: 'https://app.rico-go.com');
-      expect(order.lines.first.imageUrl, 'https://app.rico-go.com/products/images/abc');
+      final order = CustomerOrder.fromJson(apiOrder(), baseUrl: 'https://app.mivoksa.tech');
+      expect(order.lines.first.imageUrl, 'https://app.mivoksa.tech/products/images/abc');
     });
 
     test('يجمع القطع لا الأسطر', () {

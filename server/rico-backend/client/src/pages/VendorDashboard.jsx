@@ -11,7 +11,7 @@ import SettingsTab from './vendor/SettingsTab';
 import { profileFor } from './vendor/verticals';
 import OrdersPauseControl from './vendor/OrdersPauseControl';
 
-const BASE_TITLE = 'لوحة النشاط — ريكو';
+const BASE_TITLE = 'لوحة النشاط — MIVO';
 
 const TABS = [
   { id: 'overview', label: 'نظرة عامة', icon: LayoutDashboard },
@@ -92,7 +92,7 @@ export default function VendorDashboard() {
     if (previous === null || waiting <= previous) return;
     try {
       if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-        const n = new Notification('طلب جديد في ريكو', {
+        const n = new Notification('طلب جديد في MIVO', {
           body: waiting === 1 ? 'عندك طلب ينتظر ردك.' : `عندك ${waiting} طلبات تنتظر ردك.`,
           tag: 'rico-new-order',
         });

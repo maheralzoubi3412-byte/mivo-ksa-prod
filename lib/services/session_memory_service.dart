@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/chat_message.dart';
+import 'chat_transcript.dart';
+import 'personal_requests.dart';
 
 /// موقع محفوظ محلياً (مثل "بيتي")
 class SavedLocation {
@@ -9,30 +12,56 @@ class SavedLocation {
   SavedLocation(this.lat, this.lng);
 }
 
+/// بيت العميل أو شغله: يا نقطة GPS حفظها وهو هناك، يا اسم منطقة حكاه
+/// («شغلي بالعليا») وهو بعيد.
+class SavedSpotPlace {
+  final SavedLocation? point;
+  final String? area;
+  const SavedSpotPlace({this.point, this.area});
+}
+
 /// يحفظ تفضيلات خفيفة عبر الجلسات محلياً على الجهاز (بدون خادم أو حساب):
 /// موقع "بيتي" وآخر فئة بحث ناجحة ونص المحادثة الأخيرة، لدعم طلبات مثل
 /// "قريب من بيتي" أو استكمال طلب سابق بدون كلمة فئة صريحة، أو استعادة
 /// المحادثة بعد إغلاق التطبيق.
 class SessionMemoryService {
-  static const _homeLatKey = 'home_lat';
-  static const _homeLngKey = 'home_lng';
   static const _lastCategoryKey = 'last_category_slug';
   static const _transcriptKey = 'conversation_transcript';
   static const _maxTranscriptEntries = 40; // ~20 تبادل رسائل
-  static const _transcriptTtl = Duration(hours: 24);
 
-  Future<SavedLocation?> getHome() async {
+  /// أطول من هيك المحادثة أرشيف ما حدا بيرجعله، وعدد الرسائل محدود أصلاً.
+  static const _transcriptTtl = Duration(days: 30);
+
+  /// انمسحت المحادثة من مكان ثاني («امسح كل ذاكرتي»): الشاشة المفتوحة لازم
+  /// تفضى كمان، وإلا بترجع تحفظها.
+  static final ValueNotifier<int> transcriptCleared = ValueNotifier(0);
+
+  Future<SavedSpotPlace?> getSpot(SavedSpot spot) async {
     final prefs = await SharedPreferences.getInstance();
-    final lat = prefs.getDouble(_homeLatKey);
-    final lng = prefs.getDouble(_homeLngKey);
-    if (lat == null || lng == null) return null;
-    return SavedLocation(lat, lng);
+    final lat = prefs.getDouble('${spot.name}_lat');
+    final lng = prefs.getDouble('${spot.name}_lng');
+    if (lat != null && lng != null) return SavedSpotPlace(point: SavedLocation(lat, lng));
+    final area = prefs.getString('${spot.name}_area');
+    return area == null ? null : SavedSpotPlace(area: area);
   }
 
-  Future<void> saveHome(double lat, double lng) async {
+  /// آخر شي حكاه هو الصح: النقطة بتلغي المنطقة، والمنطقة بتلغي النقطة.
+  Future<void> saveSpot(SavedSpot spot, {double? lat, double? lng, String? area}) async {
+    await clearSpot(spot);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble(_homeLatKey, lat);
-    await prefs.setDouble(_homeLngKey, lng);
+    if (area != null) {
+      await prefs.setString('${spot.name}_area', area);
+    } else if (lat != null && lng != null) {
+      await prefs.setDouble('${spot.name}_lat', lat);
+      await prefs.setDouble('${spot.name}_lng', lng);
+    }
+  }
+
+  Future<void> clearSpot(SavedSpot spot) async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final part in const ['lat', 'lng', 'area']) {
+      await prefs.remove('${spot.name}_$part');
+    }
   }
 
   Future<String?> getLastCategorySlug() async {
@@ -45,45 +74,30 @@ class SessionMemoryService {
     await prefs.setString(_lastCategoryKey, slug);
   }
 
-  /// يحفظ نص المحادثة فقط (بلا أزرار أو بطاقات تفاعلية — غير قابلة للاستعادة
-  /// بمعنى صحيح بعد إغلاق التطبيق)، محدوداً بعدد أقصى من الرسائل.
+  /// يحفظ المحادثة على الجهاز، محدودة بعدد أقصى من الرسائل. شو بيرجع منها
+  /// وكيف: [encodeTranscript].
   Future<void> saveTranscript(List<ChatMessage> messages) async {
     final capped = messages.length > _maxTranscriptEntries
         ? messages.sublist(messages.length - _maxTranscriptEntries)
         : messages;
-    final encoded = jsonEncode(capped
-        .map((m) => {
-              'role': m.sender == MessageSender.user ? 'user' : 'assistant',
-              'text': m.text,
-              'ts': m.timestamp.toIso8601String(),
-            })
-        .toList());
+    final encoded = jsonEncode(encodeTranscript(capped));
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_transcriptKey, encoded);
   }
 
-  /// يستعيد نص المحادثة المحفوظ إن لم تنقض صلاحيته (24 ساعة من عدم النشاط)،
-  /// وإلا يرجع قائمة فارغة لعرض رسالة الترحيب من جديد.
+  Future<void> clearTranscript() async {
+    await (await SharedPreferences.getInstance()).remove(_transcriptKey);
+    transcriptCleared.value++;
+  }
+
+  /// يستعيد المحادثة المحفوظة، أو قائمة فارغة لعرض شاشة الترحيب.
   Future<List<ChatMessage>> loadTranscript() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_transcriptKey);
     if (raw == null) return [];
     try {
       final cutoff = DateTime.now().subtract(_transcriptTtl);
-      return (jsonDecode(raw) as List)
-          .cast<Map<String, dynamic>>()
-          .map((e) => (
-                role: e['role'] as String,
-                text: e['text'] as String,
-                ts: DateTime.tryParse(e['ts'] as String? ?? '') ?? DateTime.now(),
-              ))
-          .where((e) => e.ts.isAfter(cutoff))
-          .map((e) => ChatMessage(
-                text: e.text,
-                sender: e.role == 'user' ? MessageSender.user : MessageSender.bot,
-                timestamp: e.ts,
-              ))
-          .toList();
+      return decodeTranscript(jsonDecode(raw) as List).where((m) => m.timestamp.isAfter(cutoff)).toList();
     } catch (_) {
       return [];
     }

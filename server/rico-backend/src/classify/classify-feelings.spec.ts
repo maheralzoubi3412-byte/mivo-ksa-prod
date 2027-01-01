@@ -1,17 +1,13 @@
 // "أنا جوعان" / "أنا رهقان" / "أنا زعلان" are how people actually open a
 // conversation, and the two failure modes are opposite: ignoring the message,
 // or guessing a category off a feeling and answering sadness with a sweet
-// shop. Both dialects have to carry the same rule, so this locks the section
-// into each of them — a prompt edit that drops it from one is the bug this
-// file exists to catch.
+// shop. This locks the section into the prompt — an edit that drops it is
+// the bug this file exists to catch.
 import { buildSystemPrompt } from './constants/classify.constants';
 import { brandFor } from '../common/constants/brands';
 
 describe('classify prompt: feelings and bodily states', () => {
-  const prompts = {
-    saudi: buildSystemPrompt(brandFor('rico')),
-    jordanian: buildSystemPrompt(brandFor('tadallal')),
-  };
+  const prompts = { saudi: buildSystemPrompt(brandFor('rico')) };
 
   for (const [dialect, prompt] of Object.entries(prompts)) {
     describe(dialect, () => {
@@ -84,9 +80,4 @@ describe('classify prompt: feelings and bodily states', () => {
       });
     });
   }
-
-  it('keeps the two dialects the same size, so neither drifts alone', () => {
-    const count = (p: string) => (p.match(/→ category="/g) || []).length;
-    expect(count(prompts.saudi)).toBe(count(prompts.jordanian));
-  });
 });

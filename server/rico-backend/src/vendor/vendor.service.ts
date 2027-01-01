@@ -31,7 +31,7 @@ import { ordersPauseState } from '../businesses/orders-pause.util';
 import { PauseOrdersDto } from './dto/pause-orders.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 
-// Every shop on Rico today is in Saudi Arabia or Jordan, both UTC+3 all year,
+// Every shop on MIVO today is in Saudi Arabia, UTC+3 all year,
 // so "a day" in the vendor's charts is a Riyadh day.
 const STATS_TIMEZONE = 'Asia/Riyadh';
 const STATS_UTC_OFFSET = '+03:00';

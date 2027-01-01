@@ -15,10 +15,14 @@ class PlaceSection {
   /// المستخدم يظن إن طلبه الثاني ما وصل أصلاً.
   final String? emptyNote;
 
+  /// انظر [ChatMessage.pickReason] — لأول محل بهالمقطع.
+  final String? pickReason;
+
   const PlaceSection({
     required this.intent,
     this.places = const [],
     this.emptyNote,
+    this.pickReason,
   });
 
   bool get isEmpty => places.isEmpty;

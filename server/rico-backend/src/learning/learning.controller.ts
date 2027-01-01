@@ -10,7 +10,7 @@ import { AccountId } from '../common/decorators/account-id.decorator';
 import { AccountsService } from '../accounts/accounts.service';
 import { OwnerAuditService } from '../owner-audit/owner-audit.service';
 
-/// لوحة "شو ما فهمه ريكو" — للمالك والموظفين، مثل بقية اللوحة.
+/// لوحة "شو ما فهمه MIVO" — للمالك والموظفين، مثل بقية اللوحة.
 ///
 /// منفصلة عن OwnerController لنفس سبب ScrapingController: سطح قائم بذاته
 /// له جدوله وجولاته، وحشره بمتحكّم فيه كل شي ثاني يخلّي الملف سجلاً بدل
@@ -43,8 +43,8 @@ export class LearningController {
     return updated;
   }
 
-  /// The owner writes the answer to a question Rico didn't understand —
-  /// a reply or a search — and Rico learns it on the spot.
+  /// The owner writes the answer to a question MIVO didn't understand —
+  /// a reply or a search — and MIVO learns it on the spot.
   @Post('gaps/:id/teach')
   async teachGap(@Param('id') id: string, @Body() dto: TeachGapDto, @AccountId() accountId: string) {
     const email = await this.emailOf(accountId);

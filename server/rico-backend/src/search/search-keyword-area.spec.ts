@@ -76,6 +76,18 @@ describe('SearchService keyword and area', () => {
     expect(await names({ area: 'النرجس' })).toEqual(['مطعم النرجس']);
   });
 
+  it('finds a gas shop we already know by what it sells', async () => {
+    await seed('غاز ابو نحلة', RIYADH, { categorySlug: 'other' });
+    await seed('مطعم غاز ونار');
+    await seed('بقالة غازي', RIYADH, { categorySlug: 'other' });
+    expect(await names({ categorySlug: undefined, label: 'محل غاز' })).toEqual(['غاز ابو نحلة']);
+  });
+
+  it('gives any restaurant rather than none when nobody says breakfast', async () => {
+    await seed('مطعم قريب');
+    expect(await names({ keyword: 'فطور' })).toEqual(['مطعم قريب']);
+  });
+
   it('behaves as before with neither', async () => {
     await seed('مطعم قريب');
     expect(await names({})).toEqual(['مطعم قريب']);

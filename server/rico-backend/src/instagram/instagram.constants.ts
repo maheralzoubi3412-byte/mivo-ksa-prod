@@ -1,14 +1,14 @@
 /// Pulling a vendor's own offers off their own Instagram, with their consent.
 ///
 /// This is the opposite of the scraping module in every way that matters. The
-/// account holder authorises Rico, so we read through Meta's official API and
+/// account holder authorises MIVO, so we read through Meta's official API and
 /// get the captions — which is where an offer actually lives, and precisely
 /// what Meta withholds from anyone looking at an account they don't own.
 /// Nothing here evades anything; if a vendor disconnects, we stop.
 ///
 /// Uses Instagram API with Instagram Login (not the older Facebook Login
 /// route), because it does not require the vendor to have a Facebook Page
-/// linked — most small shops in Riyadh and Amman have an Instagram account
+/// linked — most small shops in Riyadh have an Instagram account
 /// and nothing else.
 
 export const INSTAGRAM_SOURCE = 'instagram';

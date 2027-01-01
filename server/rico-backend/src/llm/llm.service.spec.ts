@@ -118,7 +118,7 @@ describe('LLM gateway', () => {
       // The two are mutually exclusive in OpenRouter's API.
       expect(body.model).toBeUndefined();
       expect(lastUrl(fetchMock)).toBe('https://openrouter.ai/api/v1/chat/completions');
-      expect(lastHeaders(fetchMock)['X-Title']).toBe('Rico');
+      expect(lastHeaders(fetchMock)['X-Title']).toBe('MIVO');
     });
 
     it('sends a single model as `model`, not a one-item chain', async () => {
@@ -176,6 +176,16 @@ describe('LLM gateway', () => {
       await expect(new LlmService().complete(request())).rejects.toMatchObject({
         response: { error: 'upstream_error', status: 429 },
       });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks the next model when the first one wrote broken JSON', async () => {
+      const fetchMock = jest
+        .fn()
+        .mockResolvedValueOnce({ ok: false, status: 400, text: async () => '{"error":{"code":"json_validate_failed"}}' })
+        .mockResolvedValueOnce(okResponse('{"ok":1}', 'openai/gpt-oss-20b'));
+      global.fetch = fetchMock as any;
+      await expect(new LlmService().complete(request())).resolves.toMatchObject({ content: '{"ok":1}' });
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 

@@ -1,6 +1,6 @@
 /// مدن يختار منها العميل لما يكون GPS مرفوض أو مطفّي — مركز كل مدينة
 /// تقريباً. نقطة انطلاق تقريبية تكفي لـ«أقرب صيدلية» بمدينته، وأحسن بكثير
-/// من ريكو واقف لأن الإذن مرفوض.
+/// من MIVO واقف لأن الإذن مرفوض.
 class ManualCities {
   ManualCities._();
 
@@ -16,17 +16,4 @@ class ManualCities {
     (lat: 28.3835, lng: 36.5662, name: 'تبوك'),
     (lat: 26.3260, lng: 43.9750, name: 'بريدة'),
   ];
-
-  static const List<({double lat, double lng, String name})> jordan = [
-    (lat: 31.9539, lng: 35.9106, name: 'عمّان'),
-    (lat: 32.5556, lng: 35.8500, name: 'إربد'),
-    (lat: 32.0728, lng: 36.0880, name: 'الزرقاء'),
-    (lat: 29.5321, lng: 35.0063, name: 'العقبة'),
-    (lat: 32.0392, lng: 35.7272, name: 'السلط'),
-    (lat: 31.7197, lng: 35.7956, name: 'مادبا'),
-  ];
-
-  /// مدن بلد العلامة: «تدلل» أردنية، و«ريكو» سعودية.
-  static List<({double lat, double lng, String name})> forBrand(String brandSlug) =>
-      brandSlug == 'tadallal' ? jordan : saudi;
 }

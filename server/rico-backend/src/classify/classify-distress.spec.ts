@@ -2,7 +2,7 @@
 // understood it fine, but it only got the message when Groq's per-minute
 // token cap allowed, and the client's keyword fallback only knew the spelling
 // with the alif. The safety reply now comes from here, before any model call,
-// for every spelling and dialect.
+// for every spelling.
 import { ClassifyService } from './classify.service';
 import { LlmService } from '../llm/llm.service';
 import { LearningService } from '../learning/learning.service';
@@ -29,7 +29,7 @@ describe('classify: severe distress is answered before the model is asked', () =
   it.each(['بدي موت؟', 'بدي موت', 'بدي أموت', 'بدي اموت!!', 'ابي موت', 'ودي أموت', 'بدي أمووت', 'تعبت من حياتى', 'مليت من الحياة', 'ما بدي اعيش', 'بدي انتحر'])(
     'answers "%s" with care, without calling the model or logging a gap',
     async (message) => {
-      const result = await service.classify({ message, brand: 'tadallal' } as any);
+      const result = await service.classify({ message, brand: 'rico' } as any);
 
       expect(result.offTopic).toBe(true);
       expect(result.intents).toEqual([]);
@@ -39,8 +39,8 @@ describe('classify: severe distress is answered before the model is asked', () =
     },
   );
 
-  it('answers in the brand dialect', async () => {
-    expect((await service.classify({ message: 'بدي أموت', brand: 'tadallal' } as any)).reply).toContain('احكي');
+  it('answers in Saudi, whichever way it was written', async () => {
+    expect((await service.classify({ message: 'بدي أموت', brand: 'rico' } as any)).reply).toContain('تكلّم');
     expect((await service.classify({ message: 'أبي أموت', brand: 'rico' } as any)).reply).toContain('تكلّم');
   });
 

@@ -57,6 +57,7 @@ describe('VendorService — dashboard for every kind of shop', () => {
     accountModel = model(Account.name, AccountSchema);
     claimModel = model(BusinessClaim.name, BusinessClaimSchema);
     businessModel = model(Business.name, BusinessSchema);
+    await businessModel.init(); // the geo index: $near fails until it exists
     productModel = model(Product.name, ProductSchema);
     requestModel = model(CustomerRequest.name, CustomerRequestSchema);
     impressionModel = model(VendorImpression.name, VendorImpressionSchema);
@@ -464,7 +465,7 @@ describe('VendorService — dashboard for every kind of shop', () => {
           items: [{ itemType: 'product', itemId: String(product._id), quantity: 2 }],
         } as any,
         undefined,
-        'https://app.rico-go.com',
+        'https://app.mivoksa.tech',
       );
       await requestsService.notifyWrite;
       return result;
@@ -483,7 +484,7 @@ describe('VendorService — dashboard for every kind of shop', () => {
         customerPhone: '0551112222',
         items: [{ label: 'بنادول', quantity: 2 }],
         total: 24,
-        dashboardUrl: 'https://app.rico-go.com/vendor/dashboard?tab=requests',
+        dashboardUrl: 'https://app.mivoksa.tech/vendor/dashboard?tab=requests',
       });
     });
 

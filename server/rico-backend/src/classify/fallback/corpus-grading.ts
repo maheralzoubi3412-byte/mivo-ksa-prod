@@ -159,7 +159,7 @@ export function grade(expect: string, intents: Intent[]): Grade {
   const want = expect.split('+').map(expectedKey);
   const got = intents.map(intentKey);
 
-  // "order + chat": an order and a question Rico answers in words. Only an
+  // "order + chat": an order and a question MIVO answers in words. Only an
   // all-chat line forbids a search; otherwise the chat part is left to the reply.
   if (want.includes('chat') && want.length > 1) want.splice(want.indexOf('chat'), 1);
   if (want.includes('chat')) return got.length ? 'false_positive' : 'pass';

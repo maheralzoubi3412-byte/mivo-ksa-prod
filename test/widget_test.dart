@@ -16,7 +16,7 @@ void main() {
   testWidgets('يبدأ التطبيق بشاشة البداية ثم ينتقل للمحادثة', (WidgetTester tester) async {
     await tester.pumpWidget(const RicoApp());
 
-    expect(find.text('ريكو'), findsWidgets);
+    expect(find.text('MIVO'), findsWidgets);
     expect(find.text('أقرب مكان وأفضل عرض، حسب موقعك'), findsOneWidget);
 
     // تجاوز أقل مدة عرض (١٫٥ ثانية) ثم زمن التلاشي للمحادثة.

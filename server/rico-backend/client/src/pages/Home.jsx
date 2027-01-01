@@ -2,7 +2,7 @@ const LINKS = [
   {
     href: '/directory',
     title: 'الأنشطة التجارية',
-    desc: 'تصفح كل الأنشطة المسجّلة في ريكو، مع فلترة حسب الفئة.',
+    desc: 'تصفح كل الأنشطة المسجّلة في MIVO، مع فلترة حسب الفئة.',
   },
   {
     href: '/submit-deal',
@@ -16,8 +16,8 @@ const LINKS = [
   },
   {
     href: '/owner/login',
-    title: 'لوحة ريكو',
-    desc: 'لفريق ريكو الداخلي — مراجعة الأنشطة وطلبات الربط والعروض، والتحليلات.',
+    title: 'لوحة MIVO',
+    desc: 'لفريق MIVO الداخلي — مراجعة الأنشطة وطلبات الربط والعروض، والتحليلات.',
   },
 ];
 
@@ -25,7 +25,7 @@ export default function Home() {
   return (
     <div className="page">
       <div className="card" style={{ maxWidth: 640 }}>
-        <h1>لوحة ريكو</h1>
+        <h1>لوحة MIVO</h1>
         <p className="subtitle">اختر أين تريد الذهاب.</p>
 
         {LINKS.map((l) => (

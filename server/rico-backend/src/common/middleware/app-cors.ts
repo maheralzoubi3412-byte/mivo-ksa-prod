@@ -10,7 +10,7 @@ import cors from 'cors';
  * process, so they are same-origin. Only a browser page on another host is
  * affected by this list, and CORS_ORIGINS adds one when there is a reason.
  */
-const DEFAULT_ORIGINS = ['https://app.rico-go.com'];
+const DEFAULT_ORIGINS = ['https://app.mivoksa.tech'];
 
 const DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 

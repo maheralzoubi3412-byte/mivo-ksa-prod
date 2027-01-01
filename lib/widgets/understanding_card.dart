@@ -110,6 +110,16 @@ class UnderstandingCard extends StatelessWidget {
       tags.add((icon: Icons.business_rounded, label: intent.brandHint!));
     }
 
+    final conditions = intent.conditions;
+    tags.addAll([
+      if (intent.keyword?.isNotEmpty ?? false) (icon: Icons.search_rounded, label: intent.keyword!),
+      if (intent.area?.isNotEmpty ?? false) (icon: Icons.location_on_rounded, label: intent.area!),
+      if (conditions.openNow && intent.rank != RankMode.openNow) (icon: Icons.schedule_rounded, label: 'مفتوح الحين'),
+      if (conditions.budgetLabel != null) (icon: Icons.payments_rounded, label: conditions.budgetLabel!),
+      if (conditions.ratingLabel != null) (icon: Icons.star_rounded, label: conditions.ratingLabel!),
+      if (conditions.distanceLabel != null) (icon: Icons.straighten_rounded, label: conditions.distanceLabel!),
+    ]);
+
     return tags;
   }
 

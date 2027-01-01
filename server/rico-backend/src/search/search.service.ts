@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, isValidObjectId } from 'mongoose';
 import { Business, BusinessDocument } from '../businesses/schemas/business.schema';
@@ -6,6 +6,8 @@ import { Product, ProductDocument } from '../products/schemas/product.schema';
 import { EARTH_RADIUS_METERS, haversineMeters } from '../common/utils/geo.util';
 import { SearchBusinessDto } from './dto/search-business.dto';
 import { parseQuery } from './query-parser';
+import { budgetFit, Conditions, rankPlaces, storedOpenNow } from './ranking';
+import { SearchGap, SearchGapDocument } from '../public/schemas/search-gap.schema';
 import { ApiUsageService } from '../api-usage/api-usage.service';
 import { BusinessesService } from '../businesses/businesses.service';
 import { PhotosService } from '../photos/photos.service';
@@ -47,6 +49,8 @@ interface SearchPlace {
   photoUrl: string | null;
   /// Photo author, to be credited by whoever displays the image.
   photoAttribution: string | null;
+  /// Within the budget the customer gave; null when we have no price to go by.
+  fitsBudget: boolean | null;
 }
 
 /// The app never sees a Google photo URL — it asks us, and we resolve it (and
@@ -56,30 +60,44 @@ function photoUrlFor(placeId: string): string {
 }
 
 /// How far a named neighbourhood may be from the customer. Big enough for
-/// one side of Riyadh or Amman to the other, small enough to keep a "النرجس"
+/// one side of Riyadh to the other, small enough to keep a "النرجس"
 /// that also exists in another city out.
 const AREA_RADIUS_METERS = 30000;
 
+/// "ما لقيت شي قريب، جرّب توسّع النطاق" left the customer to do the search's
+/// job. When a radius comes back empty the next one is tried instead.
+const WIDER_RADII_METERS = [10000, 25000];
+
+/// How many of our own shops are read before ordering by price or rating, or
+/// before conditions thin them out. With no sort in the query, a small limit
+/// kept whichever shops Mongo met first and called the best of those "best".
+const CANDIDATE_LIMIT = 200;
+
+/// For a plain "nearest": enough beyond the page that an open shop a bit
+/// further can take the place of a shut one next door.
+const NEAREST_CANDIDATES = 40;
+
+/// Google's text search answers from anywhere: "صوبات" in Riyadh came back with
+/// a shop 178 km away. A shop asked for by name may be that far; a kind of
+/// shop may not.
+const MAX_FALLBACK_METERS = 40000;
+
+/// Which meal, not which dish: worth asking for, never worth coming back
+/// empty over.
+const MEALS = new Set(['فطور', 'غدا', 'عشا']);
+
+/// "محل غاز" names no shop — "غاز ابو نحلة" does. What the label sells, to be
+/// looked for in the names of the shops that have no category of their own.
+function soldThing(label: string): string | null {
+  const thing = /^(?:محل|محلات|متجر|معرض|توصيل)\s+(\S.{2,})$/u.exec(label.trim())?.[1];
+  return thing ?? null;
+}
+
 /// Fewer ratings than this and one unhappy customer is the whole average.
-const MIN_RICO_RATINGS = 3;
+const MIN_OWN_RATINGS = 3;
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function sortByRank(places: SearchPlace[], rank: string): void {
-  if (rank === 'nearest') {
-    places.sort((a, b) => a.distanceMeters - b.distanceMeters);
-    return;
-  }
-  places.sort((a, b) => {
-    const aVal = rank === 'cheapest' ? a.priceLevel : a.rating;
-    const bVal = rank === 'cheapest' ? b.priceLevel : b.rating;
-    if (aVal == null && bVal == null) return 0;
-    if (aVal == null) return 1;
-    if (bVal == null) return -1;
-    return rank === 'cheapest' ? aVal - bVal : bVal - aVal;
-  });
 }
 
 @Injectable()
@@ -90,20 +108,62 @@ export class SearchService {
     private readonly apiUsageService: ApiUsageService,
     private readonly businessesService: BusinessesService,
     private readonly photosService: PhotosService,
+    @Optional() @InjectModel(SearchGap.name) private readonly searchGapModel?: Model<SearchGapDocument>,
   ) {}
 
-  // GET /search — ported from routes/search.js. Response shape must stay
-  // byte-identical (aside from the added `source` field): the Flutter app
-  // parses this directly. `nearest` uses Mongo's $near (native distance
-  // sort); `cheapest`/`best_rated` use $geoWithin (radius filter only) + an
-  // explicit JS sort, since $near always sorts by distance and can't be
-  // combined with a different sort in the same query.
+  // GET /search. The Flutter app parses this response directly, installed
+  // builds included: fields are only ever added.
   async searchBusinesses(dto: SearchBusinessDto) {
-    const { lat, lng } = dto;
-    // A named area can be across town; the radius around the customer is
-    // widened to reach it, and the district match below does the narrowing.
-    const radiusMeters = dto.area ? Math.max(dto.radius ?? 3000, AREA_RADIUS_METERS) : dto.radius ?? 3000;
     const rank = dto.rank ?? 'nearest';
+    const conditions: Conditions = {
+      openNow: dto.openNow === true || rank === 'open_now',
+      minRating: dto.minRating,
+      maxPrice: dto.maxPrice,
+      maxDistance: dto.maxDistance,
+    };
+
+    const asked = dto.radius ?? 3000;
+    // A named area can be across town; the radius around the customer is
+    // widened to reach it, and the district match does the narrowing.
+    const first = dto.area ? Math.max(asked, AREA_RADIUS_METERS) : Math.min(asked, dto.maxDistance ?? asked);
+    const radii = dto.area || dto.maxDistance ? [first] : [first, ...WIDER_RADII_METERS.filter((r) => r > first)];
+
+    let places: SearchPlace[] = [];
+    let expandedRadiusMeters: number | null = null;
+    for (const [attempt, radiusMeters] of radii.entries()) {
+      places = await this.placesWithin(dto, radiusMeters, rank, conditions, attempt);
+      if (places.length === 0) continue;
+      if (attempt > 0) {
+        expandedRadiusMeters = radiusMeters;
+        this.recordGap(dto);
+      }
+      break;
+    }
+    if (places.length === 0 && dto.keyword && MEALS.has(dto.keyword)) {
+      return this.searchBusinesses(Object.assign(new SearchBusinessDto(), dto, { keyword: undefined }));
+    }
+
+    await this.backfillProductPhotos(places);
+
+    // Never claim a ranking the data can't back up.
+    const priceDataAvailable = rank !== 'cheapest' || places.some((p) => p.priceLevel != null);
+    const ratingDataAvailable = rank !== 'best_rated' || places.some((p) => p.rating != null);
+    // Lets the client phrase "open now" honestly instead of asserting it for
+    // results nobody actually verified.
+    const openNowVerified = places.length > 0 && places.every((p) => p.openNow === true);
+
+    return { priceDataAvailable, ratingDataAvailable, openNowVerified, expandedRadiusMeters, places };
+  }
+
+  /// One radius: our own shops, topped up from Google, filtered and ordered.
+  private async placesWithin(
+    dto: SearchBusinessDto,
+    radiusMeters: number,
+    rank: string,
+    conditions: Conditions,
+    attempt: number,
+  ): Promise<SearchPlace[]> {
+    const { lat, lng } = dto;
     const limit = dto.limit ?? 8;
 
     const filter: Record<string, unknown> = { isActive: true };
@@ -117,7 +177,9 @@ export class SearchService {
     const nameNeedle = dto.brandHint ?? (dto.categorySlug ? undefined : dto.label);
     if (nameNeedle) {
       const re = new RegExp(escapeRegex(nameNeedle), 'i');
-      filter.$or = [{ name: re }, { nameAr: re }];
+      const thing = dto.brandHint ? null : soldThing(nameNeedle);
+      const selling = thing ? new RegExp(`(?:^|\\s)(?:و?ال|لل)?${escapeRegex(thing)}(?=\\s|$)`, 'i') : null;
+      filter.$or = [{ name: re }, { nameAr: re }, ...(selling ? [{ categorySlug: 'other', $or: [{ name: selling }, { nameAr: selling }] }] : [])];
     }
 
     // "مطعم مندي": a restaurant whose name says مندي, or whose menu has it.
@@ -136,77 +198,82 @@ export class SearchService {
     }
     if (and.length) filter.$and = and;
 
-    let businesses;
-    if (rank === 'nearest') {
-      filter.location = {
-        $near: { $geometry: { type: 'Point', coordinates: [lng, lat] }, $maxDistance: radiusMeters },
-      };
-      businesses = await this.businessModel.find(filter).limit(limit).lean();
-    } else {
-      filter.location = { $geoWithin: { $centerSphere: [[lng, lat], radiusMeters / EARTH_RADIUS_METERS] } };
-      // Fetch extra and sort in JS so null price/rating always sinks to the
-      // bottom regardless of Mongo's null-sort-order default.
-      const raw = await this.businessModel
-        .find(filter)
-        .limit(limit * 3)
-        .lean();
-      raw.sort((a, b) => {
-        const aVal = rank === 'cheapest' ? a.priceLevel : a.rating;
-        const bVal = rank === 'cheapest' ? b.priceLevel : b.rating;
-        if (aVal == null && bVal == null) return 0;
-        if (aVal == null) return 1;
-        if (bVal == null) return -1;
-        return rank === 'cheapest' ? aVal - bVal : bVal - aVal;
-      });
-      businesses = raw.slice(0, limit);
-    }
+    // $near returns nearest first, so when distance is the only question a
+    // few rows are enough.
+    filter.location = { $near: { $geometry: { type: 'Point', coordinates: [lng, lat] }, $maxDistance: radiusMeters } };
+    const conditional = conditions.openNow || conditions.minRating !== undefined || conditions.maxPrice !== undefined;
+    const businesses = await this.businessModel
+      .find(filter)
+      .limit(rank === 'nearest' && !conditional ? Math.max(limit, NEAREST_CANDIDATES) : CANDIDATE_LIMIT)
+      .lean();
 
-    let places: SearchPlace[] = businesses.map((b) => this.toSearchPlace(b, lat, lng));
+    const own = businesses.map((b) => this.toSearchPlace(b, lat, lng));
+    await this.checkBudget(own, dto);
+    const ranked = rankPlaces(own, rank, conditions).slice(0, limit);
+    // Google is paid for: one search buys at most two calls, however far it
+    // ends up looking.
+    if (ranked.length >= limit || attempt > 1) return ranked;
 
     // Our own DB coverage is necessarily partial (only businesses we've
     // onboarded, synced, or auto-cached) — fill the shortfall from Google,
     // the global fallback, while under the shared monthly budget.
-    if (places.length < limit) {
-      const fallback = await this.fetchGoogleFallback({
-        lat,
-        lng,
-        radiusMeters,
-        rank,
-        categorySlug: dto.categorySlug,
-        brandHint: dto.brandHint,
-        label: dto.label,
-        keyword: dto.keyword,
-        area: dto.area,
-        needed: limit - places.length,
-        seenBusinessIds: new Set(places.map((p) => p.id)),
-      });
-      places = [...places, ...fallback];
+    const found = await this.fetchGoogleFallback({
+      lat,
+      lng,
+      radiusMeters,
+      openNow: conditions.openNow,
+      minRating: conditions.minRating,
+      categorySlug: dto.categorySlug,
+      brandHint: dto.brandHint,
+      label: dto.label,
+      keyword: dto.keyword,
+      area: dto.area,
+      widened: attempt > 0,
+      seenBusinessIds: new Set(ranked.map((p) => p.id)),
+    });
+    const fallback = dto.brandHint ? found : found.filter((p) => p.distanceMeters <= MAX_FALLBACK_METERS);
+    await this.checkBudget(fallback, dto);
+    return rankPlaces([...ranked, ...fallback], rank, conditions).slice(0, limit);
+  }
+
+  /// Fills in fitsBudget from real menus: the price of the dish they named, or
+  /// the middle of the price list — the cheapest line is a bottle of water in
+  /// every restaurant in town.
+  private async checkBudget(places: SearchPlace[], dto: SearchBusinessDto): Promise<void> {
+    if (dto.maxPrice === undefined) return;
+    const ids = places.filter((p) => p.source === 'rico' && isValidObjectId(p.id)).map((p) => p.id);
+    const prices = new Map<string, number[]>();
+    if (ids.length) {
+      const re = dto.keyword ? new RegExp(escapeRegex(dto.keyword), 'i') : null;
+      const products = await this.productModel
+        .find({ businessId: { $in: ids }, isActive: true, inStock: { $ne: false }, ...(re ? { $or: [{ name: re }, { keywords: re }] } : {}) })
+        .select('businessId finalPrice')
+        .sort({ finalPrice: 1 })
+        .lean();
+      for (const product of products) {
+        const key = String(product.businessId);
+        prices.set(key, [...(prices.get(key) ?? []), product.finalPrice]);
+      }
     }
-
-    // An explicit "open now" request must not silently return closed places.
-    // Google-sourced results carry a real verdict; our own rows usually don't
-    // (openNow null), and dropping those would hide real partners, so they're
-    // kept — only the definitively-closed ones go.
-    if (rank === 'open_now') {
-      places = places.filter((p) => p.openNow !== false);
+    for (const place of places) {
+      const list = prices.get(place.id);
+      const price = list ? list[dto.keyword ? 0 : Math.floor((list.length - 1) / 2)] : null;
+      place.fitsBudget = budgetFit(dto.maxPrice, price, place.priceLevel);
     }
+  }
 
-    sortByRank(places, rank);
-    places = places.slice(0, limit);
-
-    await this.backfillProductPhotos(places);
-
-    // Never claim a ranking the data can't back up.
-    const priceDataAvailable = rank !== 'cheapest' || places.some((p) => p.priceLevel != null);
-    const ratingDataAvailable = rank !== 'best_rated' || places.some((p) => p.rating != null);
-    // Lets the client phrase "open now" honestly instead of asserting it for
-    // results nobody actually verified.
-    const openNowVerified = places.length > 0 && places.every((p) => p.openNow === true);
-
-    return { priceDataAvailable, ratingDataAvailable, openNowVerified, places };
+  /// Nothing of this kind near the customer is what the owner's sourcing list
+  /// is made of. The app reports it when a search comes back empty; one that
+  /// was widened no longer does.
+  private recordGap(dto: SearchBusinessDto): void {
+    if (!dto.categorySlug || !this.searchGapModel) return;
+    this.searchGapModel
+      .create({ categorySlug: dto.categorySlug, lat: dto.lat, lng: dto.lng })
+      .catch((e) => console.warn('[search] gap not recorded:', (e as Error).message || e));
   }
 
   private toSearchPlace(b: any, lat: number, lng: number): SearchPlace {
+    const fromGoogle = b.enrichmentSource === LIVE_CACHE_ENRICHMENT;
     return {
       id: String(b._id),
       name: b.name,
@@ -217,16 +284,16 @@ export class SearchService {
       address: b.address,
       phone: b.phone,
       openingHours: b.openingHours,
-      openNow: null, // stored hours are free text; we don't guess from them
+      openNow: storedOpenNow(b, fromGoogle),
       priceLevel: b.priceLevel,
-      // Google's rating when there is one; otherwise Rico's own customers',
+      // Google's rating when there is one; otherwise MIVO's own customers',
       // once enough of them rated for an average to mean something.
-      rating: b.rating ?? (b.ricoRatingCount >= MIN_RICO_RATINGS ? b.ricoRatingAvg : null),
-      ratingCount: b.rating != null ? b.ratingCount : b.ricoRatingCount >= MIN_RICO_RATINGS ? b.ricoRatingCount : b.ratingCount,
+      rating: b.rating ?? (b.ricoRatingCount >= MIN_OWN_RATINGS ? b.ricoRatingAvg : null),
+      ratingCount: b.rating != null ? b.ratingCount : b.ricoRatingCount >= MIN_OWN_RATINGS ? b.ricoRatingCount : b.ratingCount,
       distanceMeters: haversineMeters(lat, lng, b.location.coordinates[1], b.location.coordinates[0]),
       // Auto-cached rows are Google data wearing a Business document — they
       // have no catalog, so they must not unlock ordering in the app.
-      source: b.enrichmentSource === LIVE_CACHE_ENRICHMENT ? 'google' : 'rico',
+      source: fromGoogle ? 'google' : 'rico',
       // Order matters: the vendor's own storefront photo beats Google's,
       // which beats a product close-up (filled in by backfillProductPhotos),
       // which beats the category glyph the app draws when all three are absent.
@@ -234,6 +301,7 @@ export class SearchService {
       // Only Google's photo carries a credit — a vendor crediting themselves
       // for a photo of their own shop reads as noise.
       photoAttribution: b.imageUrl ? null : (b.photoAttribution ?? null),
+      fitsBudget: null,
     };
   }
 
@@ -271,25 +339,28 @@ export class SearchService {
     lat,
     lng,
     radiusMeters,
-    rank,
+    openNow,
+    minRating,
     categorySlug,
     brandHint,
     label,
     keyword,
     area,
-    needed,
+    widened,
     seenBusinessIds,
   }: {
     lat: number;
     lng: number;
     radiusMeters: number;
-    rank: string;
+    openNow: boolean;
+    minRating?: number;
     categorySlug?: string;
     brandHint?: string;
     label?: string;
     keyword?: string;
     area?: string;
-    needed: number;
+    /// A second, wider try after the first found nothing.
+    widened: boolean;
     seenBusinessIds: Set<string>;
   }): Promise<SearchPlace[]> {
     const cap = process.env.GOOGLE_PLACES_MONTHLY_CAP
@@ -297,12 +368,12 @@ export class SearchService {
       : DEFAULT_GOOGLE_PLACES_MONTHLY_CAP;
 
     // Nearby Search can't do brand names, free-text categories, or an
-    // open-now filter — Text Search can do all three, so anything that needs
-    // one of them routes there. Plain category browsing stays on Nearby,
+    // open-now or rating filter — Text Search can do them all, so anything
+    // that needs one of them routes there. Plain category browsing stays on Nearby,
     // which returns tighter category matches.
     const knownType = categorySlug ? GOOGLE_TYPE_BY_CATEGORY[categorySlug] : undefined;
     // A dish or a neighbourhood is words, which only Text Search reads.
-    const needsText = Boolean(brandHint) || rank === 'open_now' || !knownType || Boolean(keyword) || Boolean(area);
+    const needsText = Boolean(brandHint) || openNow || minRating !== undefined || !knownType || Boolean(keyword) || Boolean(area);
     // The slug is the last resort, not the second: asking Google for
     // "maintenance_centre" in Riyadh returns nothing, while the Arabic
     // phrase for the same category returns the real shops.
@@ -316,6 +387,9 @@ export class SearchService {
       ? [base, brandHint ? null : keyword, area ? `في ${area}` : null].filter(Boolean).join(' ')
       : undefined;
     if (needsText && !textQuery) return [];
+    // Text Search is biased to the radius, not limited to it: the first try
+    // already looked further out, and asking again buys the same answer.
+    if (needsText && widened) return [];
 
     // Reserved before the call, not counted after it: concurrent searches
     // each checking "under the cap" and then spending is how a burst used to
@@ -334,7 +408,8 @@ export class SearchService {
             lng,
             radiusMeters,
             categorySlug: categorySlug ?? 'other',
-            openNow: rank === 'open_now',
+            openNow,
+            minRating,
             includedType: knownType?.[0],
           })
         : await searchNearby({ lat, lng, radiusMeters, categorySlug: categorySlug! });
@@ -364,7 +439,6 @@ export class SearchService {
     const toCache: GooglePlaceResult[] = [];
 
     for (const g of results) {
-      if (places.length >= needed) break;
       const matched = existingBySourceId.get(g.sourceId);
 
       if (matched) {
@@ -372,7 +446,8 @@ export class SearchService {
         // curated Arabic name), but take Google's live open/closed verdict.
         if (seenBusinessIds.has(String(matched._id))) continue;
         seenBusinessIds.add(String(matched._id));
-        places.push({ ...this.toSearchPlace(matched, lat, lng), openNow: g.openNow });
+        const stored = this.toSearchPlace(matched, lat, lng);
+        places.push({ ...stored, openNow: g.openNow ?? stored.openNow });
         continue;
       }
 
@@ -397,6 +472,7 @@ export class SearchService {
         // rememberPendingRef below covers the window until the write lands.
         photoUrl: g.photoRef ? photoUrlFor(g.sourceId) : null,
         photoAttribution: g.photoAttribution,
+        fitsBudget: null,
       });
       this.photosService.rememberPendingRef(g.sourceId, g.photoRef);
     }

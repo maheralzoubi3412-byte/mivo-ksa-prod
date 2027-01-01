@@ -3,19 +3,24 @@
 <plist version="1.0">
 	<dict>
 		<key>NSMicrophoneUsageDescription</key>
-		<string>ريكو يحتاج المايكروفون عشان تقدر ترسل طلبك بصوتك بدل ما تكتبه.</string>
+		<string>يحتاج MIVO المايكروفون عشان تقدر ترسل طلبك بصوتك بدل ما تكتبه.</string>
 		<key>NSCameraUsageDescription</key>
-		<string>ريكو يحتاج الكاميرا عشان تصوّر سيرتك الذاتية وترفقها ببطاقتك المهنية.</string>
+		<string>يحتاج MIVO الكاميرا عشان تصوّر سيرتك الذاتية وترفقها ببطاقتك المهنية.</string>
 		<key>NSPhotoLibraryUsageDescription</key>
-		<string>ريكو يحتاج صورك عشان ترفق صورة سيرتك الذاتية ببطاقتك المهنية.</string>
+		<string>يحتاج MIVO صورك عشان ترفق صورة سيرتك الذاتية ببطاقتك المهنية.</string>
 		<key>NSLocationWhenInUseUsageDescription</key>
-		<string>ريكو يحتاج موقعك عشان يدلّك على أقرب مكان وأفضل عرض حولك.</string>
+		<string>يحتاج MIVO موقعك عشان يدلّك على أقرب مكان وأفضل عرض حولك.</string>
+		<!-- التطبيق ما يستخدم إلا التشفير القياسي في HTTPS ومخزن المفاتيح، وهو
+	     معفى من وثائق التصدير الأمريكية. وجود المفتاح هنا يعني أن كل رفعة
+	     لـApp Store Connect تمر بلا سؤال التصدير، لا أن الجواب تغيّر. -->
+		<key>ITSAppUsesNonExemptEncryption</key>
+		<false/>
 		<key>CADisableMinimumFrameDurationOnPhone</key>
 		<true/>
 		<key>CFBundleDevelopmentRegion</key>
 		<string>$(DEVELOPMENT_LANGUAGE)</string>
 		<key>CFBundleDisplayName</key>
-		<string>Rico Go</string>
+		<string>MIVO</string>
 		<key>CFBundleExecutable</key>
 		<string>$(EXECUTABLE_NAME)</string>
 		<key>CFBundleIdentifier</key>
@@ -23,7 +28,7 @@
 		<key>CFBundleInfoDictionaryVersion</key>
 		<string>6.0</string>
 		<key>CFBundleName</key>
-		<string>Rico Go</string>
+		<string>MIVO</string>
 		<key>CFBundlePackageType</key>
 		<string>APPL</string>
 		<key>CFBundleShortVersionString</key>

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { CATEGORY_LABELS, DEAL_TYPES, errorMessage } from './api';
+import { CURRENCY } from '../../currency';
 
 // لوحة المفاتيح العربية تُدخل الفاصل العشري كـ"٫" (U+066B) أو "," وحقل
 // type="number" يرفضهما بصمت، فتصل "35.886" كـ"35886" — وهذا بالضبط ما حوّل
@@ -304,7 +305,7 @@ export default function SourcingPanel({ authedFetch }) {
             {dealForm.dealType === 'percent'
               ? 'نسبة الخصم %'
               : dealForm.dealType === 'fixed'
-                ? 'مبلغ الخصم (ر.س)'
+                ? `مبلغ الخصم (${CURRENCY})`
                 : 'القيمة (اختياري)'}
           </label>
           <input type="number" step="any" min="0" value={dealForm.value} onChange={(e) => setDealForm({ ...dealForm, value: e.target.value })} />

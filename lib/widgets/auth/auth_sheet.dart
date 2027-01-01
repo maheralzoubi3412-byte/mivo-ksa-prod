@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../brand.dart';
 import '../../services/auth_service.dart';
 import '../../services/auth_store.dart';
 import '../../theme/app_theme.dart';
@@ -400,6 +402,8 @@ class _AuthSheetState extends State<AuthSheet> {
         ),
         const SizedBox(height: 14),
         _primaryButton(label: 'تابع', onPressed: _submitSignUp),
+        const SizedBox(height: 10),
+        const _ConsentLine(),
         const SizedBox(height: 12),
         _switchLine(
           question: 'عندك حساب؟',
@@ -577,6 +581,54 @@ class _ErrorBanner extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// سطر الموافقة تحت زر إنشاء الحساب.
+///
+/// بند App Store رقم 1.2 يطلب من أي تطبيق فيه محتوى ينشره المستخدمون أن
+/// يوافق المستخدم على شروط تنصّ على عدم التسامح مع المحتوى المسيء. الموافقة
+/// هنا ضمنية بالمتابعة لا صندوق تأشير: نفس ما تفعله التطبيقات الكبرى،
+/// والشرط أن تكون الشروط ظاهرة وقابلة للفتح قبل الضغط — وهي كذلك.
+class _ConsentLine extends StatelessWidget {
+  const _ConsentLine();
+
+  Future<void> _open(BuildContext context, String path) async {
+    final opened = await launchUrl(
+      Uri.parse('${Brand.apiBaseUrl}/$path'),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ما قدرنا نفتح الصفحة.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final linkStyle = RicoText.caption.copyWith(
+      color: RicoColors.primary,
+      decoration: TextDecoration.underline,
+      height: 1.7,
+    );
+
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('بإنشاء حسابك توافق على ', style: RicoText.caption.copyWith(height: 1.7)),
+        GestureDetector(
+          onTap: () => _open(context, 'terms'),
+          child: Text('شروط الاستخدام', style: linkStyle),
+        ),
+        Text(' و', style: RicoText.caption.copyWith(height: 1.7)),
+        GestureDetector(
+          onTap: () => _open(context, 'privacy'),
+          child: Text('سياسة الخصوصية', style: linkStyle),
+        ),
+      ],
     );
   }
 }

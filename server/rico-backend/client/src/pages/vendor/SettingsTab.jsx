@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Camera, Link2, RefreshCw, Search, Store, Trash2, Unlink, Upload } from 'lucide-react';
 import { CLAIM_STATUS_LABELS } from './api';
 import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES, shrinkImage } from './imageUpload';
+import { formatWeek, parseWeek, weekProblem } from './openingHours';
+import WeeklyHours from './WeeklyHours';
 
-// The photo shoppers see next to this business in the Rico chat. Without one
+// The photo shoppers see next to this business in the MIVO chat. Without one
 // the app draws a category glyph — honest, but it makes a real partner look
 // less real than a random Google result sitting beside it.
 function StorefrontPhoto({ authedFetch, claim, onChanged }) {
@@ -68,7 +70,7 @@ function StorefrontPhoto({ authedFetch, claim, onChanged }) {
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold truncate">{claim.placeName}</p>
         <p className="text-xs text-on-surface-variant mt-0.5">
-          {claim.imageUrl ? 'تظهر للعملاء في نتائج ريكو' : 'ما فيه صورة — يظهر رمز الفئة بدلها'}
+          {claim.imageUrl ? 'تظهر للعملاء في نتائج MIVO' : 'ما فيه صورة — يظهر رمز الفئة بدلها'}
         </p>
 
         <div className="flex items-center gap-2 mt-2">
@@ -110,7 +112,7 @@ function StorefrontPhoto({ authedFetch, claim, onChanged }) {
 
 
 // ربط حساب إنستغرام الخاص بالنشاط. المنشورات التي تحوي عروضاً فعلية تتحوّل
-// لعروض داخل ريكو تلقائياً — والمنشورات العادية (منتج جديد، تهنئة، توظيف)
+// لعروض داخل MIVO تلقائياً — والمنشورات العادية (منتج جديد، تهنئة، توظيف)
 // تُتجاهل، لأن تحويل كل منشور لعرض يُفقد كلمة "عرض" معناها عند المستخدم.
 function InstagramLink({ authedFetch, claim }) {
   const [status, setStatus] = useState(null); // null = قيد التحميل
@@ -223,11 +225,10 @@ function InstagramLink({ authedFetch, claim }) {
 }
 
 // What a customer needs before driving over or calling: is it open, where
-// is it, which number. Name, category and map location stay with Rico's
+// is it, which number. Name, category and map location stay with MIVO's
 // review, since they decide which searches the shop shows up in.
 const DETAIL_FIELDS = [
   { key: 'phone', label: 'رقم التواصل', placeholder: '05xxxxxxxx', dir: 'ltr', max: 20 },
-  { key: 'openingHours', label: 'أوقات العمل', placeholder: 'مثال: يومياً ٨ص – ١٢م، الجمعة من ٤م', max: 200 },
   { key: 'district', label: 'الحي', placeholder: 'مثال: العليا', max: 80 },
   { key: 'address', label: 'العنوان', placeholder: 'الشارع، أقرب معلم', max: 200 },
 ];
@@ -235,16 +236,23 @@ const DETAIL_FIELDS = [
 function StoreDetails({ authedFetch, claim, onSaved }) {
   const initial = () => Object.fromEntries(DETAIL_FIELDS.map((f) => [f.key, claim[f.key] || '']));
   const [form, setForm] = useState(initial);
+  const [week, setWeek] = useState(() => parseWeek(claim.openingHours));
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(null);
 
-  const dirty = DETAIL_FIELDS.some((f) => (claim[f.key] || '') !== form[f.key]);
+  const openingHours = week ? formatWeek(week) : claim.openingHours || '';
+  const dirty = openingHours !== (claim.openingHours || '') || DETAIL_FIELDS.some((f) => (claim[f.key] || '') !== form[f.key]);
 
   async function save(e) {
     e.preventDefault();
+    const problem = week && weekProblem(week);
+    if (problem) {
+      setStatus({ type: 'error', message: problem });
+      return;
+    }
     setBusy(true);
     setStatus(null);
-    const res = await authedFetch(`/vendor/places/${claim.placeId}`, { method: 'PATCH', body: JSON.stringify(form) });
+    const res = await authedFetch(`/vendor/places/${claim.placeId}`, { method: 'PATCH', body: JSON.stringify({ ...form, openingHours }) });
     setBusy(false);
     if (!res) return;
     if (!res.ok) {
@@ -274,6 +282,10 @@ function StoreDetails({ authedFetch, claim, onSaved }) {
           </label>
         ))}
       </div>
+      <fieldset className="border-none p-0 m-0">
+        <legend className="text-xs font-bold text-on-surface-variant mb-1">أوقات الدوام</legend>
+        <WeeklyHours week={week} typed={claim.openingHours} onChange={setWeek} />
+      </fieldset>
       <div className="flex items-center gap-3">
         <button
           type="submit"
@@ -465,7 +477,7 @@ export default function SettingsTab({ authedFetch, me, onClaimed }) {
     if (!res) return;
     const body = await res.json();
     if (res.ok) {
-      setClaimStatus({ type: 'success', message: `تم إرسال طلب ربط "${place.nameAr || place.name}" بحسابك — بانتظار مراجعة فريق ريكو قبل التفعيل.` });
+      setClaimStatus({ type: 'success', message: `تم إرسال طلب ربط "${place.nameAr || place.name}" بحسابك — بانتظار مراجعة فريق MIVO قبل التفعيل.` });
       onClaimed();
     } else {
       setClaimStatus({ type: 'error', message: body.error === 'already_claimed' ? 'هذا النشاط مربوط بحسابك بالفعل.' : 'تعذر إرسال الطلب.' });
@@ -490,7 +502,7 @@ export default function SettingsTab({ authedFetch, me, onClaimed }) {
         <div className="bg-surface-container-lowest rounded-3xl p-6 shadow-sm space-y-5">
           <div>
             <h2 className="font-bold">بيانات المحل</h2>
-            <p className="text-sm text-on-surface-variant mt-1">تظهر للعميل في ريكو مع محلك وطلبه.</p>
+            <p className="text-sm text-on-surface-variant mt-1">تظهر للعميل في MIVO مع محلك وطلبه.</p>
           </div>
           {activeClaims.map((c) => (
             <StoreDetails key={c.placeId} authedFetch={authedFetch} claim={c} onSaved={onClaimed} />
@@ -503,7 +515,7 @@ export default function SettingsTab({ authedFetch, me, onClaimed }) {
           <div>
             <h2 className="font-bold">صورة المحل</h2>
             <p className="text-sm text-on-surface-variant mt-1">
-              الصورة اللي يشوفها العميل بنتائج البحث في ريكو. صورة واضحة للواجهة أو من داخل المحل تفرق كثير.
+              الصورة اللي يشوفها العميل بنتائج البحث في MIVO. صورة واضحة للواجهة أو من داخل المحل تفرق كثير.
             </p>
           </div>
           {activeClaims.map((c) => (
@@ -517,7 +529,7 @@ export default function SettingsTab({ authedFetch, me, onClaimed }) {
           <div>
             <h2 className="font-bold">إنستغرام</h2>
             <p className="text-sm text-on-surface-variant mt-1">
-              اربط حساب محلك وتتحوّل منشوراتك اللي فيها عروض لعروض داخل ريكو. المنشورات العادية تُتجاهل.
+              اربط حساب محلك وتتحوّل منشوراتك اللي فيها عروض لعروض داخل MIVO. المنشورات العادية تُتجاهل.
             </p>
           </div>
           {activeClaims.map((c) => (

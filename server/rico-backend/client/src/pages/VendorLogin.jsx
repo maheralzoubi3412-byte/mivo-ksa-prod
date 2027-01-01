@@ -23,7 +23,7 @@ export default function VendorLogin() {
         const body = await res.json().catch(() => ({}));
         const message =
           body.error === 'wrong_app'
-            ? 'هذا الحساب ليس حساب نشاط تجاري — تواصل مع فريق ريكو.'
+            ? 'هذا الحساب ليس حساب نشاط تجاري — تواصل مع فريق MIVO.'
             : 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
         setStatus({ type: 'error', message });
         return;
@@ -142,7 +142,7 @@ export default function VendorLogin() {
         </form>
 
         <p className="text-xs text-center text-on-surface-variant">
-          حساب النشاط التجاري يُنشأ من قِبل فريق ريكو — تواصل معهم إذا لم تستلم دعوة.
+          حساب النشاط التجاري يُنشأ من قِبل فريق MIVO — تواصل معهم إذا لم تستلم دعوة.
         </p>
       </div>
     </div>

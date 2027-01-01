@@ -1,4 +1,4 @@
-/// Current conditions, reduced to the few buckets Rico can actually act on.
+/// Current conditions, reduced to the few buckets MIVO can actually act on.
 ///
 /// Raw temperature is the wrong unit for a recommendation: 41° means nothing
 /// to the reply writer, "it's hot enough that a cold drink and a roof sound
@@ -101,7 +101,7 @@ export function describeAr(bucket: WeatherBucket, tempC: number): string {
 
 /// Which place categories suit which weather.
 ///
-/// Category-level on purpose: Rico already knows every business's
+/// Category-level on purpose: MIVO already knows every business's
 /// categorySlug, so this needs nothing from vendors. Per-deal targeting is a
 /// separate, opt-in thing (Deal.weatherConditions).
 export const CATEGORY_AFFINITY: Record<WeatherBucket, string[]> = {
@@ -125,7 +125,7 @@ export const CATEGORY_AFFINITY: Record<WeatherBucket, string[]> = {
 /// juice because it happens to be warm.
 export const WEATHER_AFFINITY_FACTOR = 0.7;
 
-/// What Rico offers to look for, given the weather.
+/// What MIVO offers to look for, given the weather.
 ///
 /// Each entry is a line to show plus the prompts behind its chips. The prompts
 /// are ordinary Arabic requests, deliberately — tapping one sends it through
@@ -186,50 +186,6 @@ const SAUDI_SUGGESTIONS: Record<WeatherBucket, WeatherSuggestion | null> = {
   mild: null,
 };
 
-const JORDANIAN_SUGGESTIONS: Record<WeatherBucket, WeatherSuggestion | null> = {
-  hot: {
-    line: 'الجو حر هلأ 🥵 بدك إشي بارد؟',
-    chips: [
-      { label: 'قهوة مثلجة', prompt: 'أقرب كافيه فيه قهوة مثلجة' },
-      { label: 'عصير طازج', prompt: 'أقرب محل عصير طازج' },
-      { label: 'بوظة', prompt: 'أقرب محل بوظة' },
-    ],
-  },
-  cold: {
-    line: 'الجو برد 🧣 إشي سخن بدفّي؟',
-    chips: [
-      { label: 'قهوة سخنة', prompt: 'أقرب كافيه' },
-      { label: 'شاي وسحلب', prompt: 'أقرب محل شاي' },
-      { label: 'مطعم دافي', prompt: 'أقرب مطعم فاتح هلأ' },
-    ],
-  },
-  rain: {
-    line: 'الجو شتي 🌧️ خلينا نلاقي إلك مكان مسقوف.',
-    chips: [
-      { label: 'كافيه مسكّر', prompt: 'أقرب كافيه' },
-      { label: 'مطعم قريب', prompt: 'أقرب مطعم فاتح هلأ' },
-      { label: 'مول', prompt: 'أقرب مول' },
-    ],
-  },
-  sandstorm: {
-    line: 'الجو مغبّر 😷 الأحسن مكان مسكّر.',
-    chips: [
-      { label: 'مول', prompt: 'أقرب مول' },
-      { label: 'صيدلية', prompt: 'أقرب صيدلية فاتحة هلأ' },
-      { label: 'مغسلة سيارات', prompt: 'أقرب مغسلة سيارات' },
-    ],
-  },
-  pleasant: {
-    line: 'الجو حلو اليوم 🌤️ استغله.',
-    chips: [
-      { label: 'حديقة', prompt: 'أقرب حديقة' },
-      { label: 'كافيه', prompt: 'أقرب كافيه' },
-      { label: 'مطعم', prompt: 'أقرب مطعم' },
-    ],
-  },
-  mild: null,
-};
-
-export function suggestionFor(bucket: WeatherBucket, dialect: string): WeatherSuggestion | null {
-  return dialect === 'jordanian' ? JORDANIAN_SUGGESTIONS[bucket] : SAUDI_SUGGESTIONS[bucket];
+export function suggestionFor(bucket: WeatherBucket): WeatherSuggestion | null {
+  return SAUDI_SUGGESTIONS[bucket];
 }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// شعار "ريكو" (حرف R بخط منسدل مع نقطة ذهبية) — نفس المسار المتجهي
+/// شعار "MIVO" (حرف R بخط منسدل مع نقطة ذهبية) — نفس المسار المتجهي
 /// المستخدم في تصميم RICO GO الأصلي (رمز #rmark، viewBox 0 0 200 240).
 class RicoLogoMark extends StatelessWidget {
   final double height;

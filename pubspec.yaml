@@ -1,5 +1,5 @@
 name: rico_app
-description: "ريكو — مساعدك الذكي يدلّك على أقرب مكان وأفضل عرض حسب موقعك في السعودية"
+description: "MIVO — مساعدك الذكي يدلّك على أقرب مكان وأفضل عرض حسب موقعك في السعودية"
 publish_to: 'none'
 version: 1.1.0+5
 
@@ -39,6 +39,8 @@ dependencies:
   # debug وrelease فينكسر بناء الإصدار أو يخرج بلا أي إضافة مسجّلة.
   flutter_native_splash: ^2.4.7
   flutter_secure_storage: ^9.2.4
+  flutter_local_notifications: ^22.1.0
+  timezone: ^0.11.0
 
 dev_dependencies:
   flutter_test:

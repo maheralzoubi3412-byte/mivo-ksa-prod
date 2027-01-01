@@ -27,10 +27,10 @@ describe('robots.txt', () => {
     expect(isPathAllowed(r, '/products/offers')).toBe(true);
   });
 
-  it('obeys a rule naming RicoBot over the wildcard group', () => {
+  it('obeys a rule naming MivoBot over the wildcard group', () => {
     // A site that names us specifically has made a decision about us, and it
     // outranks whatever it says to crawlers in general.
-    const r = rules('User-agent: *\nAllow: /\n\nUser-agent: RicoBot\nDisallow: /');
+    const r = rules('User-agent: *\nAllow: /\n\nUser-agent: MivoBot\nDisallow: /');
     expect(isPathAllowed(r, '/offers')).toBe(false);
   });
 
@@ -46,7 +46,7 @@ describe('robots.txt', () => {
   });
 
   it('applies one rule block to several user-agents listed together', () => {
-    const r = rules('User-agent: BadBot\nUser-agent: RicoBot\nDisallow: /offers');
+    const r = rules('User-agent: BadBot\nUser-agent: MivoBot\nDisallow: /offers');
     expect(isPathAllowed(r, '/offers')).toBe(false);
   });
 

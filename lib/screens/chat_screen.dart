@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../models/business_catalog.dart';
@@ -7,6 +8,8 @@ import '../models/chat_message.dart';
 import '../models/deal.dart';
 import '../models/place_result.dart';
 import '../models/place_section.dart';
+import '../models/personal_memory.dart';
+import '../models/remembered_place.dart';
 import '../models/price_comparison.dart';
 import '../models/web_offer.dart';
 import '../models/professional.dart';
@@ -18,15 +21,22 @@ import '../services/backend_warmup.dart';
 import '../services/catalog_service.dart';
 import '../services/compose_service.dart';
 import '../services/deals_service.dart';
+import '../services/diet.dart';
 import '../services/impression_service.dart';
 import '../services/intent_service.dart';
 import '../services/llm_intent_service.dart';
 import '../services/location_service.dart';
+import '../services/memory_recall.dart';
+import '../services/personal_memory_service.dart';
+import '../services/personal_requests.dart';
+import '../services/place_memory_service.dart';
+import '../services/place_preference.dart';
 import '../services/places_service.dart';
 import '../services/professionals_service.dart';
 import '../services/request_service.dart';
 import '../services/search_gap_service.dart';
 import '../services/session_memory_service.dart';
+import '../services/visit_reminders.dart';
 import '../models/customer_mood.dart';
 import '../models/order_reply.dart';
 import '../models/shown_shop.dart';
@@ -43,13 +53,14 @@ import '../widgets/chat_composer.dart';
 import '../widgets/chat_header.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/price_comparison_card.dart';
+import '../widgets/visit_check_card.dart';
 import '../widgets/welcome_hero.dart';
 import 'favorites_screen.dart';
+import 'memory_screen.dart';
 import '../models/customer_order.dart';
 import '../services/chat_inbox.dart';
 import '../services/order_watcher.dart';
 import '../services/manual_cities.dart';
-import '../brand.dart';
 import '../utils/money.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -67,6 +78,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final LocationService _locationService = LocationService();
   final PlacesService _placesService = PlacesService();
   final SessionMemoryService _sessionMemory = SessionMemoryService();
+  final PlaceMemoryService _placeMemory = PlaceMemoryService();
+  final PersonalMemoryService _personalMemory = PersonalMemoryService();
   final DealsService _dealsService = DealsService();
   final ImpressionService _impressionService = ImpressionService();
   final SearchGapService _searchGapService = SearchGapService();
@@ -87,7 +100,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   static const Duration _positionStaleAfter = Duration(minutes: 5);
 
   /// مدينة اختارها العميل بنفسه لما ما كان GPS متاح — بديل يكفي للبحث بدل
-  /// ما يوقف ريكو كله لأن الإذن مرفوض.
+  /// ما يوقف MIVO كله لأن الإذن مرفوض.
   ({double lat, double lng, String name})? _manualOrigin;
 
   bool _sending = false;
@@ -97,7 +110,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// الرسالة مرتين.
   bool _sendClaimed = false;
 
-  late final OrderWatcher _orderWatcher = OrderWatcher(onChange: _onOrderChanged);
+  late final OrderWatcher _orderWatcher = OrderWatcher(
+    onChange: _onOrderChanged,
+    onOrders: (orders) => unawaited(_placeMemory.syncOrders(orders).then((_) => _checkVisits())),
+  );
 
   /// حالة الجو المعروضة في شاشة الترحيب، و null قبل وصولها أو إذا تعذّرت.
   WeatherInfo? _weather;
@@ -144,9 +160,145 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _controller.addListener(BackendWarmup.ping);
     WidgetsBinding.instance.addObserver(this);
     ChatInbox.pending.addListener(_onInbox);
+    VisitReminders.opened.addListener(_onReminderOpened);
+    PlaceMemoryService.revision.addListener(_scheduleVisitCheck);
+    SessionMemoryService.transcriptCleared.addListener(_onTranscriptCleared);
     _restoreConversation();
     _refreshWeather();
     _orderWatcher.watch();
+    _checkVisits();
+    // انفتح من الإشعار قبل ما توصل هالشاشة.
+    if (VisitReminders.opened.value != null) _onReminderOpened();
+    _scheduleVisitCheck();
+  }
+
+  /// السؤال بيطلع بوقته والتطبيق مفتوح كمان — وبالمتصفح ما في غيره.
+  Timer? _visitTimer;
+
+  Future<void> _scheduleVisitCheck() async {
+    final next = (await _placeMemory.upcomingChecks()).firstOrNull;
+    if (!mounted) return;
+    _visitTimer?.cancel();
+    _visitTimer = next == null ? null : Timer(next.due.difference(DateTime.now()), _onVisitDue);
+  }
+
+  Future<void> _onVisitDue() async {
+    // والتطبيق بالخلفية الإشعار هو اللي بيسأل، والبطاقة بتستنى رجعته.
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) await _checkVisits();
+    await _scheduleVisitCheck();
+  }
+
+  /// ضغط على «رحت على…؟»: المحادثة قدامه، وسؤال نفس المكان فوق حقل الكتابة.
+  Future<void> _onReminderOpened() async {
+    final placeId = VisitReminders.opened.value;
+    if (placeId == null) return;
+    VisitReminders.opened.value = null;
+    final check = await _placeMemory.pendingCheck(prefer: placeId);
+    if (!mounted || check == null) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() => _visitCheck = check);
+  }
+
+  void _onTranscriptCleared() {
+    if (!mounted) return;
+    // رد لسا بالطريق إله فقاعة بالقائمة: بنفضّيها أول ما يوصل.
+    if (_sending) {
+      _clearAfterReply = true;
+      return;
+    }
+    setState(_forgetMessages);
+  }
+
+  bool _clearAfterReply = false;
+
+  void _forgetMessages() {
+    _messages.clear();
+    _confirmWhenPicked.clear();
+    _editingMessage = null;
+    _restoredCount = 0;
+  }
+
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _undoNewChat;
+
+  /// «محادثة جديدة» تحت المحادثة الراجعة. بتقدر ترجّعها، فما بنسأل قبلها.
+  Future<void> _startNewChat() async {
+    if (_sending) return;
+    final old = [..._messages];
+    final restored = _restoredCount;
+    await _sessionMemory.clearTranscript();
+    if (!mounted) return;
+    _undoNewChat = ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: const Text('بدينا محادثة جديدة'),
+      action: SnackBarAction(
+        label: 'رجّع القديمة',
+        onPressed: () {
+          // بلّش كلام جديد: بطاقاته مربوطة بمواضعها، وما بصير نزيحها.
+          if (!mounted || _messages.isNotEmpty) return;
+          setState(() {
+            _messages.insertAll(0, old);
+            _restoredCount = restored;
+          });
+          unawaited(_saveTranscript());
+        },
+      ),
+    ));
+  }
+
+  /// مكان ننتظر نسأل عنه «كيف كان؟» — [VisitCheckCard] فوق حقل الكتابة.
+  ({RememberedPlace place, MemoryEvent event})? _visitCheck;
+
+  /// عند فتح التطبيق والرجوع إله: هاي اللحظة اللي بيكون رجع فيها من المشوار.
+  Future<void> _checkVisits() async {
+    if (_visitCheck != null || _professionalCheck != null) return;
+    final pending = await _placeMemory.pendingCheck();
+    if (!mounted || _visitCheck != null || _professionalCheck != null) return;
+    if (pending != null) {
+      setState(() => _visitCheck = pending);
+      unawaited(VisitReminders.dismiss(pending.place.id));
+      return;
+    }
+    // سؤال واحد بالمرة، والمحلات أول.
+    final professional = await _personalMemory.pendingProfessional(AuthStore.instance.customer?.id);
+    if (!mounted || professional == null || _visitCheck != null) return;
+    setState(() => _professionalCheck = professional);
+  }
+
+  /// صاحب مهنة بعتناله طلب، وصار وقت نسأل كيف كان شغله.
+  RememberedProfessional? _professionalCheck;
+
+  Future<void> _answerProfessionalCheck(VisitAnswer answer) async {
+    final professional = _professionalCheck;
+    if (professional == null) return;
+    setState(() => _professionalCheck = null);
+    await _personalMemory.answerProfessional(
+      professional,
+      liked: switch (answer) { VisitAnswer.liked => true, VisitAnswer.disliked => false, _ => null },
+    );
+    if (!mounted || answer == VisitAnswer.dismissed) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(answer == VisitAnswer.liked
+          ? 'حلو 👌 قل لي «أبي نفس ${professional.professionLabel}» وأطلبه لك'
+          : 'تمام، أتذكرها'),
+      duration: const Duration(seconds: 3),
+    ));
+  }
+
+  Future<void> _answerVisitCheck(VisitAnswer answer) async {
+    final check = _visitCheck;
+    if (check == null) return;
+    setState(() => _visitCheck = null);
+    unawaited(VisitReminders.dismiss(check.place.id));
+    await _placeMemory.answerCheck(check.place.id, check.event, answer);
+    if (!mounted) return;
+    final name = check.place.name;
+    final note = switch (answer) {
+      VisitAnswer.liked => 'حلو 👌 أحط لك $name أول لما يكون قريب منك',
+      VisitAnswer.disliked => 'فهمت عليك، أنزّل $name لتحت بالنتائج',
+      VisitAnswer.didNotGo => 'تمام، ما أحسبها زيارة',
+      VisitAnswer.dismissed => null,
+    };
+    if (note == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(note), duration: const Duration(seconds: 3)));
   }
 
   /// رسالة جاية من شاشة ثانية («اطلب نفسه مرة ثانية») — تنرسل كأن العميل
@@ -183,18 +335,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ));
     });
     _scrollToBottom();
-    unawaited(_sessionMemory.saveTranscript(_persistableMessages));
+    unawaited(_saveTranscript());
   }
 
-  /// يُعاد الجلب عند العودة من الخلفية لا بمؤقّت: المستخدم اللي يفتح ريكو بعد
+  /// يُعاد الجلب عند العودة من الخلفية لا بمؤقّت: المستخدم اللي يفتح MIVO بعد
   /// ساعات يستاهل قراءة جديدة، واللي تاركه مفتوح ما يستفيد من واحدة كل دقيقة.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshWeather();
       _orderWatcher.resume();
+      _checkVisits();
     } else if (state == AppLifecycleState.paused) {
       _orderWatcher.pause();
+      // النظام ممكن يسكّر التطبيق بالخلفية بلا ما يخبرنا.
+      unawaited(_saveTranscript());
     }
   }
 
@@ -202,6 +357,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     ChatInbox.pending.removeListener(_onInbox);
+    VisitReminders.opened.removeListener(_onReminderOpened);
+    PlaceMemoryService.revision.removeListener(_scheduleVisitCheck);
+    SessionMemoryService.transcriptCleared.removeListener(_onTranscriptCleared);
+    _visitTimer?.cancel();
     _orderWatcher.dispose();
     _scrollController.removeListener(_onScroll);
     _controller.removeListener(BackendWarmup.ping);
@@ -220,10 +379,52 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// الترحيب [WelcomeHero] بدل فقاعة ترحيب نصية طويلة.
   Future<void> _restoreConversation() async {
     final restored = await _sessionMemory.loadTranscript();
+    _transcriptLoaded = true;
     if (!mounted || restored.isEmpty) return;
-    setState(() => _messages.addAll(restored));
+    setState(() {
+      _messages.insertAll(0, [for (final m in restored) _revive(m)]);
+      _restoredCount = restored.length;
+    });
     _scrollToBottom();
   }
+
+  /// كم رسالة بأول القائمة رجعت من آخر مرة.
+  int _restoredCount = 0;
+
+  /// قبلها القائمة فاضية لأنها ما انقرأت لسا، مش لأنه ما في محادثة.
+  bool _transcriptLoaded = false;
+
+  /// الأزرار ما بتنحفظ، فبنربطها من جديد.
+  ChatMessage _revive(ChatMessage m) => ChatMessage(
+        text: m.text,
+        sender: m.sender,
+        timestamp: m.timestamp,
+        onDeviceOnly: m.onDeviceOnly,
+        places: m.places,
+        placeSections: m.placeSections,
+        understandingIntent: m.understandingIntent,
+        pickReason: m.pickReason,
+        privateNote: m.privateNote,
+        again: m.again,
+        actionLabel: m.again?.label,
+        onAction: m.again == null ? null : () => _sendQuickReply(m.again!.text),
+        onOrder: (m.places?.any((p) => p.isOurs) ?? false) ? _openCatalog : null,
+      );
+
+  Future<void> _saveTranscript() async {
+    if (!_transcriptLoaded) return;
+    if (_clearAfterReply && !_sending) {
+      _clearAfterReply = false;
+      if (mounted) setState(_forgetMessages);
+    }
+    await _sessionMemory.saveTranscript(_messages.where((m) => !m.isLoading && m.text.isNotEmpty).toList());
+  }
+
+  /// كلام أقدم من هيك بيضل معروض، بس ما بيفسّر رسالة جديدة: «الثاني» اليوم
+  /// مش الثاني من نتائج مبارح.
+  static const _contextFor = Duration(hours: 24);
+
+  bool _isCurrent(ChatMessage m) => DateTime.now().difference(m.timestamp) < _contextFor;
 
   /// يجلب حالة الجو لموقع المستخدم بهدوء تام: بلا مؤشر تحميل وبلا رسالة خطأ،
   /// وبلا طلب إذن موقع من أجله وحده — إذا ما كان الموقع متاحاً أصلاً نتخطاه،
@@ -291,7 +492,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Text('وين أنت؟', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
             ),
-            for (final c in ManualCities.forBrand(Brand.slug))
+            for (final c in ManualCities.saudi)
               ListTile(
                 leading: const Icon(Icons.location_city_rounded),
                 title: Text(c.name),
@@ -310,28 +511,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<({double lat, double lng, bool offerSaveHome})> _resolveGpsOrigin(String text) async {
     if (_homeMention.hasMatch(text)) {
-      final home = await _sessionMemory.getHome();
-      if (home != null) {
-        return (lat: home.lat, lng: home.lng, offerSaveHome: false);
-      }
+      final home = await _sessionMemory.getSpot(SavedSpot.home);
+      if (home?.point case final point?) return (lat: point.lat, lng: point.lng, offerSaveHome: false);
       final position = await _getPosition();
-      return (lat: position.latitude, lng: position.longitude, offerSaveHome: true);
+      return (lat: position.latitude, lng: position.longitude, offerSaveHome: home == null);
+    }
+    if (searchesNearWork(text)) {
+      final work = await _sessionMemory.getSpot(SavedSpot.work);
+      if (work?.point case final point?) return (lat: point.lat, lng: point.lng, offerSaveHome: false);
     }
     final position = await _getPosition();
     return (lat: position.latitude, lng: position.longitude, offerSaveHome: false);
   }
 
-  /// الرسائل القابلة للحفظ/الإرسال كسياق: نصية فقط، غير قيد التحميل، وبلا
-  /// تدفّق طلب مرتبط (لا معنى لاستعادة أزرار/حالات تفاعلية من محادثة سابقة).
-  List<ChatMessage> get _persistableMessages => _messages
-      .where((m) => !m.isLoading && m.text.isNotEmpty && m.requestFlow == null && m.professionalFlow == null)
-      .toList();
-
   /// يبني آخر رسائل المحادثة كسياق للتصنيف عبر LLM، لدعم الاستكمالات مثل
   /// "بس أبعد شوي" بدل معاملة كل رسالة بمعزل عمّا سبقها.
+  ///
+  /// نص بطاقات الطلب وأصحاب المهن داخل: كان يُحذف، فيشوف الخادم سؤالين ورا
+  /// بعض بلا جواب بينهم. [ChatMessage.onDeviceOnly] وحده ما بيطلع من الجهاز.
   List<Map<String, String>> _buildHistory() {
-    final relevant = _persistableMessages;
-    final recent = relevant.length > 10 ? relevant.sublist(relevant.length - 10) : relevant;
+    final relevant = _messages.where((m) => !m.isLoading && m.text.isNotEmpty && !m.onDeviceOnly && _isCurrent(m)).toList();
+    final recent = relevant.length > _maxHistory ? relevant.sublist(relevant.length - _maxHistory) : relevant;
     return recent
         .map((m) => {
               'role': m.sender == MessageSender.user ? 'user' : 'assistant',
@@ -342,6 +542,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   static const _maxHistoryChars = 300;
+
+  /// سقف الخادم ٢٠: أكثر منها بيرجّع 400.
+  static const _maxHistory = 20;
 
   /// أقصى عدد عناصر يقبله الخادم بـ lastResults. أكثر منه كان يرجّع 400،
   /// والتطبيق يقرأ أي رد غير 200 كعطل ويسقط لأضعف قاموس محلي.
@@ -354,6 +557,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   ({String label, List<PlaceResult>? places, List<Deal>? deals})? _findLastShown() {
     for (var i = _messages.length - 1; i >= 0; i--) {
       final m = _messages[i];
+      if (!_isCurrent(m)) return null;
       if (m.places != null && m.places!.isNotEmpty) {
         return (label: m.understandingIntent?.label ?? '', places: m.places, deals: null);
       }
@@ -411,7 +615,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// يحل إشارة لعنصر محدد من آخر نتائج معروضة (مثل "الثاني") من الذاكرة
   /// المحلية مباشرة — بدون بحث شبكي جديد، فيحافظ على بيانات النتيجة الأصلية
   /// (السعر/التقييم/المصدر) كما هي بدل المجازفة بإعادة بحث بالاسم قد يُرجع
-  /// نسخة مختلفة (مصدرها OSM لا ريكو) لنفس المكان. يرجع null إذا لم يعد
+  /// نسخة مختلفة (مصدرها OSM لا MIVO) لنفس المكان. يرجع null إذا لم يعد
   /// الترتيب المطلوب موجوداً (تغيّرت القائمة)، فيعامل الطلب كبحث عادي.
   Future<ChatMessage?> _resolveReferencedMessage(
     String text,
@@ -456,7 +660,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
 
     return ChatMessage(
-      text: composedReply ?? 'هاد تفاصيل ${intent.label} رقم $position:',
+      text: composedReply ?? 'هذي تفاصيل ${intent.label} رقم $position:',
       sender: MessageSender.bot,
       places: place != null ? [place] : null,
       deals: deal != null ? [deal] : null,
@@ -494,7 +698,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final message = await _resolveReferencedMessage(text, intent, referencedPosition, origin);
       if (message != null) return message;
     }
-    return _resolveIntentMessage(text, intent, origin, usedFallback, index);
+    final message = await _resolveIntentMessage(text, intent, origin, usedFallback, index);
+    return _withDietReminder(message, intent, text);
+  }
+
+  /// تذكير الحساسية والنظام تحت نتائج محلات الأكل، من الجهاز وحده.
+  Future<ChatMessage> _withDietReminder(ChatMessage message, QueryIntent intent, String text) async {
+    if (intent.kind != IntentKind.place || !foodCategories.contains(intent.slug) || (message.places?.isEmpty ?? true)) {
+      return message;
+    }
+    final diet = (await _personalMemory.load()).diet;
+    final reminder = dietReminder(diet);
+    if (reminder == null) return message;
+    // «نباتي» كلمة بحث بتطلع من الجهاز، فما بنضيفها إلا لما يضغط هو.
+    final kind = diet.where((d) => d.kind == DietKind.diet).firstOrNull;
+    final offer = kind != null && intent.slug == 'restaurant' && !text.contains(kind.label) && message.actionLabel == null;
+    return message.copyWith(
+      privateNote: reminder,
+      actionLabel: offer ? 'دوّر لي على مطعم ${kind.label}' : null,
+      onAction: offer ? () => _sendQuickReply('أقرب مطعم ${kind.label}') : null,
+    );
   }
 
   /// يسقط النوايا المكررة حرفياً من رسالة واحدة.
@@ -513,6 +736,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           i.label,
           i.rank.name,
           i.brandHint ?? '',
+          i.keyword ?? '',
+          i.area ?? '',
+          '${i.conditions}',
           i.profession ?? '',
           i.placeName ?? '',
           i.referencedPosition?.toString() ?? '',
@@ -535,6 +761,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         intent: intents[i],
         places: places,
         emptyNote: places.isEmpty ? messages[i].text : null,
+        pickReason: messages[i].pickReason,
       ));
     }
 
@@ -563,6 +790,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       sender: MessageSender.bot,
       places: flat.isEmpty ? null : flat,
       placeSections: sections,
+      privateNote: messages.map((m) => m.privateNote).whereType<String>().firstOrNull,
       understandingIntent: intents.first,
       onOrder: withOrder.onOrder,
       onQuickReply: withQuickReply.onQuickReply,
@@ -593,7 +821,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
 
     if (intent.kind == IntentKind.deals) {
-      // عروض الإنترنت تنطلب بالتوازي مع عروض ريكو، ولا تؤخّرها ولا تُفشلها —
+      // عروض الإنترنت تنطلب بالتوازي مع عروض MIVO، ولا تؤخّرها ولا تُفشلها —
       // [WebOffersService] ما يرمي، أسوأ حالاته قائمة فاضية.
       final webFuture = _webOffersService.fetchDeals(lat: origin.lat, lng: origin.lng, topic: intent.label);
       try {
@@ -638,7 +866,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           webOffers: webOffers.isEmpty ? null : webOffers,
         );
       } catch (e) {
-        // عروض ريكو ما وصلت، بس عروض الإنترنت جواب بحد ذاتها.
+        // عروض MIVO ما وصلت، بس عروض الإنترنت جواب بحد ذاتها.
         final webOffers = await webFuture;
         if (webOffers.isNotEmpty) {
           return ChatMessage(
@@ -655,11 +883,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
 
     try {
-      final places = await _placesService.search(
+      var places = await _placesService.search(
         userLat: origin.lat,
         userLng: origin.lng,
         cheapest: intent.wantsCheapest,
-        openNow: intent.wantsOpenNow,
+        openNow: intent.rank == RankMode.openNow,
         bestRated: intent.rank == RankMode.bestRated,
         brandHint: intent.brandHint,
         categorySlug: intent.slug,
@@ -670,6 +898,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         label: intent.slug == null || IntentService.byCategorySlug(intent.slug!) == null ? intent.label : null,
         keyword: intent.keyword,
         area: intent.area,
+        conditions: intent.conditions,
       );
 
       if (places.isEmpty) {
@@ -679,17 +908,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           unawaited(_searchGapService.track(categorySlug: intent.slug!, lat: origin.lat, lng: origin.lng));
         }
         return ChatMessage(
-          text: intent.area != null
-              ? 'ما لقيت ${intent.displayLabel} الحين 😕 جرّب حي قريب منه أو نوع ثاني.'
-              : 'ما لقيت ${intent.displayLabel} قريب منك الحين 😕 جرّب توسّع نطاق البحث أو نوع ثاني.',
+          text: _nothingFound(intent),
           sender: MessageSender.bot,
         );
+      }
+
+      final widened = _widenedNote(intent, places);
+
+      // «مطعم ما جربته» و«غير اللي رحت عليه امبارح»: الخادم ما بيعرف وين
+      // راح، فالاستثناء هون.
+      final memory = await _placeMemory.getAll();
+      final excluded = excludedByRequest(text, memory);
+      String? personalNote;
+      if (excluded != null) {
+        final fresh = places.where((p) => !excluded.contains(p.osmId)).toList();
+        if (fresh.isEmpty) {
+          personalNote = 'كل اللي لقيته قريب منك جربته قبل 😄 بس هذي هي:';
+        } else {
+          places = fresh;
+        }
       }
 
       // نتتبّع الظهور فقط للأماكن التي وصلت من rico-backend (osmId عندها
       // معرّف Business حقيقي) — نتائج Overpass الاحتياطية لا يقابلها سجل
       // نشاط تجاري فعلي في قاعدتنا فلا معنى لتتبّعها.
-      final ricoPlaceIds = places.where((p) => p.source == 'rico').map((p) => p.osmId).toList();
+      final ricoPlaceIds = places.where((p) => p.isOurs).map((p) => p.osmId).toList();
       if (ricoPlaceIds.isNotEmpty) {
         unawaited(_impressionService.track(ricoPlaceIds));
       }
@@ -704,7 +947,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // المستعجل يشوف وحدة والمتردد يشوف أكثر — نفس البحث ونفس النتائج،
       // بس عرضٌ يناسب وقت صاحبه. انظر [CustomerMood.placeLimit].
       final limit = _mood.placeLimit;
-      final shown = limit == null ? places : places.take(limit).toList();
+      // المستعجل بيشوف وحدة، فالأقرب أهم من المفضّل — بس اللي ما عجبه ينزل.
+      final ranking = rankByExperience(places, memory, intent: intent, promote: limit == null);
+      final ranked = ranking.places;
+      final shown = limit == null ? ranked : ranked.take(limit).toList();
+      personalNote ??= ranking.note;
+
+      // الصياغة تاخذ الترتيب الأصلي: لو وصلها المفضّل أول لقالت عنه «الأقرب».
+      final toCompose = places.where(shown.contains).toList();
 
       final composedReply = await ComposeService.composeReply(
         message: text,
@@ -712,7 +962,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         intentLabel: intent.label,
         rank: rankStr,
         mood: _mood,
-        items: shown
+        items: toCompose
             .take(5)
             .map((p) => {
                   'name': p.name,
@@ -749,7 +999,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               : 'هذي أقرب ${intent.label} لموقعك (ما فيه بيانات تقييم كافية للحين):';
         }
 
-        if (intent.wantsOpenNow) {
+        if (intent.rank == RankMode.openNow) {
           // ما ندّعي إنها كلها مفتوحة إلا إذا كل نتيجة فعلاً مؤكدة مفتوحة —
           // النتائج اللي ما عندنا عنها بيانات دوام تبقى "ما قدرت أتأكد".
           final allConfirmedOpen = places.every((p) => p.isOpenNow == true);
@@ -762,6 +1012,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         }
       }
 
+      if (widened != null) introText = '$widened\n$introText';
+      if (personalNote != null) introText += '\n$personalNote';
+
       if (usedFallback) {
         introText += '\n(ما قدرت أتأكد من نوع طلبك بالضبط، صحّح لي إذا ما كان هذا قصدك 🙂)';
       }
@@ -770,6 +1023,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         text: introText,
         sender: MessageSender.bot,
         places: shown,
+        pickReason: ranking.pickReason,
         understandingIntent: intent,
         onOrder: _openCatalog,
         onQuickReply: _mood.showsQuickReplyChips ? _sendQuickReply : null,
@@ -779,6 +1033,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (_) {
       return ChatMessage(text: 'صار خطأ غير متوقع، حاول مرة ثانية 😕', sender: MessageSender.bot);
     }
+  }
+
+  /// الخادم وسّع البحث لحاله، فاللي وصل بيكون أبعد من «قريب» كله.
+  String? _widenedNote(QueryIntent intent, List<PlaceResult> places) {
+    if (intent.area != null || intent.conditions.maxDistanceMeters != null) return null;
+    final byDistance = places.where((p) => p.distanceMeters != null).toList()
+      ..sort((a, b) => a.distanceMeters!.compareTo(b.distanceMeters!));
+    if (byDistance.isEmpty || byDistance.first.distanceMeters! <= PlacesService.nearbyMeters) return null;
+    return 'ما لقيت ${intent.displayLabel} قريب، فوسّعت البحث. أقرب شي على ${byDistance.first.distanceLabel}.';
+  }
+
+  /// بيسمّي اللي دوّرنا عليه بشروطه، لأن أول إشي بيقدر يعمله إنه يخفف منها.
+  String _nothingFound(QueryIntent intent) {
+    final conditions = intent.conditions.phrases;
+    if (conditions.isNotEmpty) {
+      return 'ما لقيت ${intent.displayLabel} ${intent.conditions} 😕 '
+          '${conditions.length == 1 ? 'جرّب بلا هالشرط' : 'خفّف واحد من هالشروط'} وأدوّر لك مرة ثانية.';
+    }
+    return intent.area != null
+        ? 'ما لقيت ${intent.displayLabel} الحين 😕 جرّب حي قريب منه أو نوع ثاني.'
+        : 'ما لقيت ${intent.displayLabel} حتى بعد ما وسّعت البحث 😕 جرّب نوع ثاني أو قل لي وش تبي بالضبط.';
   }
 
   /// يحل نية "أقرب صاحب مهنة" إلى رسالة فيها قائمة أشخاص قابلة للاختيار.
@@ -837,20 +1112,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         lng: _mood.allowsWeatherLine ? origin.lng : null,
       );
 
-      return ChatMessage(
+      return _professionalsMessage(
         text: composedReply ?? 'هذي أقرب ${intent.label} لك:',
-        sender: MessageSender.bot,
-        understandingIntent: intent,
-        professionalFlow: ProfessionalFlow(
-          professionals: professionals,
-          stage: rushed ? ProfessionalFlowStage.confirming : ProfessionalFlowStage.browsing,
-          selected: rushed ? professionals.first : null,
-        ),
-        onSelectProfessional: (professional) => _selectProfessional(index, professional),
-        onConfirmProfessionalRequest: (note) => _confirmProfessionalRequest(index, note, origin),
-        onProfessionalRequestLogin: () => _signInThenSendProfessionalRequest(index, origin),
-        onCancelProfessionalSelection: () => _cancelProfessionalSelection(index),
-        onQuickReply: _mood.showsQuickReplyChips ? _sendQuickReply : null,
+        intent: intent,
+        professionals: professionals,
+        selected: rushed ? professionals.first : null,
+        origin: origin,
+        index: index,
       );
     } on ProfessionalsException catch (e) {
       return ChatMessage(text: e.message, sender: MessageSender.bot);
@@ -858,6 +1126,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return ChatMessage(text: 'ما قدرت أدوّر على ${intent.label} الحين 😕', sender: MessageSender.bot);
     }
   }
+
+  /// قائمة أصحاب مهنة، أو بطاقة تأكيد جاهزة إذا [selected] معروف.
+  ChatMessage _professionalsMessage({
+    required String text,
+    required QueryIntent intent,
+    required List<Professional> professionals,
+    required Professional? selected,
+    required ({double lat, double lng, bool offerSaveHome}) origin,
+    required int index,
+  }) =>
+      ChatMessage(
+        text: text,
+        sender: MessageSender.bot,
+        understandingIntent: intent,
+        professionalFlow: ProfessionalFlow(
+          professionals: professionals,
+          stage: selected == null ? ProfessionalFlowStage.browsing : ProfessionalFlowStage.confirming,
+          selected: selected,
+        ),
+        onSelectProfessional: (professional) => _selectProfessional(index, professional),
+        onConfirmProfessionalRequest: (note) => _confirmProfessionalRequest(index, note, origin),
+        onProfessionalRequestLogin: () => _signInThenSendProfessionalRequest(index, origin),
+        onCancelProfessionalSelection: () => _cancelProfessionalSelection(index),
+        onQuickReply: _mood.showsQuickReplyChips ? _sendQuickReply : null,
+      );
 
   void _selectProfessional(int index, Professional professional) {
     final flow = _professionalFlowAt(index);
@@ -937,6 +1230,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         lat: origin.lat,
         lng: origin.lng,
       );
+      if (AuthStore.instance.customer case final customer?) {
+        unawaited(_personalMemory.rememberProfessional(RememberedProfessional(
+          customerId: customer.id,
+          id: selected.id,
+          name: selected.name,
+          profession: selected.profession,
+          professionLabel: selected.professionLabel,
+          job: note == null || note.trim().isEmpty ? null : note.trim(),
+          at: DateTime.now(),
+        )));
+      }
       if (!mounted) return;
       _updateProfessionalFlow(index, (f) => f.copyWith(stage: ProfessionalFlowStage.submitted));
     } on ProfessionalsException catch (e) {
@@ -992,6 +1296,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final text = _controller.text.trim();
     if (text.isEmpty || _sending || _sendClaimed) return;
     _sendClaimed = true;
+    _undoNewChat?.close();
+    _undoNewChat = null;
     try {
       await _send(text);
     } finally {
@@ -1004,7 +1310,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // تعديل رسالة سابقة: نرمي الرسالة القديمة وكل ما تفرّع عنها، ثم نكمل
     // بالمسار الطبيعي — فالنص المعدّل يمر بنفس التصنيف والبحث ويدخل نفس
     // سياق [_buildHistory]، بدل ترقيع الرد القديم مكانه. الرد الملغى هو
-    // جواب سؤال ما عاد موجوداً، وتركه يخلّي ريكو يناقض نفسه بنفس الشاشة.
+    // جواب سؤال ما عاد موجوداً، وتركه يخلّي MIVO يناقض نفسه بنفس الشاشة.
     final editing = _editingMessage;
     if (editing != null) {
       final index = _messages.indexOf(editing);
@@ -1012,6 +1318,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _editingMessage = null;
         if (index != -1) {
           _messages.removeRange(index, _messages.length);
+          _restoredCount = min(_restoredCount, index);
           // محلات عُرضت بعد الرسالة المعدّلة راحت معها، وتأكيدها المؤجّل كذلك.
           _confirmWhenPicked.removeWhere((i) => i >= index);
         }
@@ -1021,7 +1328,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // «أكّد الطلب» أمرٌ للسلّة المفتوحة، جوابه نفس ضغطة زر التأكيد — لا
     // تصنيف ولا بحث. كان المصنّف يعامله كطلب جديد، فيبقى المستخدم مضطراً
     // يرجع للبطاقة ويضغط الزر بنفسه.
-    // و"تمام"/"نعم" وحدها تأكيدٌ كذلك، لكن فقط حين يكون آخر رد لريكو سلّةً
+    // و"تمام"/"نعم" وحدها تأكيدٌ كذلك، لكن فقط حين يكون آخر رد لـMIVO سلّةً
     // قال تحتها «راجعه وأكّده» — في أي مكان ثاني هي موافقة على كلام، لا طلب.
     if (IntentService.isConfirmCommand(text) || (IntentService.isBareYes(text) && _lastReplyAwaitsConfirm())) {
       await _confirmFromChat(text);
@@ -1029,7 +1336,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
 
     // سؤال عن الجو يُجاب من القراءة المحفوظة مباشرة: بلا تصنيف ولا بحث ولا
-    // انتظار خادم. كان ريكو يرد عليه بـ«ما أقدر أساعدك في هذي» وهو يعرف
+    // انتظار خادم. كان MIVO يرد عليه بـ«ما أقدر أساعدك في هذي» وهو يعرف
     // الجواب فعلاً — [IntentService.isWeatherQuestion] يتكفّل بألا تُلتقط
     // رسالة فيها طلب مكان (مثل «الجو حار أبغى كافيه») على أنها سؤال جو.
     if (IntentService.isWeatherQuestion(text)) {
@@ -1046,6 +1353,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _answerLocally(text, distress);
       return;
     }
+
+    // السؤال فوق حقل الكتابة: ممكن يجاوبه كتابة («كان زاكي»). وأي كلام ثاني
+    // يعني مش مهتم يجاوب، فما نضل نعرضه عليه.
+    if (_visitCheck != null) {
+      final answer = parseVisitAnswer(text);
+      await _answerVisitCheck(answer ?? VisitAnswer.dismissed);
+      if (!mounted) return;
+      if (answer != null) {
+        _controller.clear();
+        return;
+      }
+    } else if (_professionalCheck != null) {
+      final answer = parseVisitAnswer(text);
+      await _answerProfessionalCheck(answer ?? VisitAnswer.dismissed);
+      if (!mounted) return;
+      if (answer != null) {
+        _controller.clear();
+        return;
+      }
+    }
+
+    // «ما باكل…» و«المعتاد» والملاحظات والبيت والشغل: كلها من الجهاز.
+    if (await _answerPersonal(text) || !mounted) return;
+
+    // «شو اسم المخبز اللي رحت عليه؟» جوابه على الجهاز، والمصنّف ما يعرفه.
+    final memory = parseMemoryRequest(text);
+    if (memory != null && await _answerFromMemory(text, memory)) return;
 
     // "اطلب لي … وأكّد الطلب": التأكيد يُقرأ من نص العميل نفسه، والمصنّف
     // ينقل الطلب بس — السلّة تتأكّد لحالها لما تجهز (انظر [_autoConfirm]).
@@ -1067,7 +1401,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     setState(() {
       _messages.add(ChatMessage(text: text, sender: MessageSender.user));
-      _messages.add(ChatMessage(text: 'ريكو يدوّر لك الحين…', sender: MessageSender.bot, isLoading: true));
+      _messages.add(ChatMessage(text: 'MIVO يدوّر لك الحين…', sender: MessageSender.bot, isLoading: true));
       _sending = true;
       _mood = CustomerMood.neutral;
     });
@@ -1092,7 +1426,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _messages.removeLast(); // إزالة رسالة "يبحث..."
           _messages.add(ChatMessage(
             text: classification.reply ??
-                'أنا ريكو، أساعدك تلقى أقرب مطعم أو كافيه أو صيدلية وغيرها 😊 جرّب تسألني مثل «أقرب مطعم».',
+                'أنا MIVO، أساعدك تلقى أقرب مطعم أو كافيه أو صيدلية وغيرها 😊 جرّب تسألني مثل «أقرب مطعم».',
             sender: MessageSender.bot,
           ));
         });
@@ -1111,7 +1445,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           final offTopicReply = IntentService.detectOffTopicReply(text);
           if (offTopicReply != null) {
             setState(() {
-              _messages.removeLast(); // إزالة رسالة "ريكو يدوّر لك الحين…"
+              _messages.removeLast(); // إزالة رسالة "MIVO يدوّر لك الحين…"
               _messages.add(ChatMessage(text: offTopicReply, sender: MessageSender.bot));
             });
             return;
@@ -1125,7 +1459,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // سؤال غير مفهوم يُجاب ببحث عن مطاعم قريبة. طلب التوضيح أصدق.
       if (intents.isEmpty) {
         setState(() {
-          _messages.removeLast(); // إزالة رسالة "ريكو يدوّر لك الحين…"
+          _messages.removeLast(); // إزالة رسالة "MIVO يدوّر لك الحين…"
           _messages.add(ChatMessage(text: IntentService.clarifyReply(text), sender: MessageSender.bot));
         });
         return;
@@ -1133,7 +1467,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
       final origin = await _resolveOrigin(text);
 
-      intents = _dedupeIntents(intents);
+      intents = _dedupeIntents(await _aroundSavedSpot(text, intents));
 
       // خانات العرض: كل خانة = فقاعة واحدة.
       //
@@ -1234,7 +1568,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             sender: MessageSender.bot,
             actionLabel: 'احفظ موقعي كبيتي',
             onAction: () async {
-              await _sessionMemory.saveHome(origin.lat, origin.lng);
+              await _sessionMemory.saveSpot(SavedSpot.home, lat: origin.lat, lng: origin.lng);
               if (!mounted) return;
               setState(() {
                 _messages.add(ChatMessage(
@@ -1273,13 +1607,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         setState(() => _sending = false);
         _scrollToBottom();
       }
-      unawaited(_sessionMemory.saveTranscript(_persistableMessages));
+      unawaited(_saveTranscript());
     }
   }
 
   /// يرد على سؤال الجو من القراءة المحفوظة، ويضيف سطر الاقتراح إن وُجد —
   /// فيصير الرد جواباً ودعوة لخطوة تالية بدل معلومة معلّقة.
-  /// يضيف رسالة المستخدم ورد ريكو معاً بلا تصنيف ولا بحث — للردود اللي
+  /// يضيف رسالة المستخدم ورد MIVO معاً بلا تصنيف ولا بحث — للردود اللي
   /// يعرفها التطبيق بنفسه ولا يحتاج فيها الخادم.
   void _answerLocally(String text, String reply) {
     setState(() {
@@ -1289,7 +1623,528 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     });
     _controller.clear();
     _scrollToBottom();
-    unawaited(_sessionMemory.saveTranscript(_persistableMessages));
+    unawaited(_saveTranscript());
+  }
+
+  /// محل ظهر بنتائج هالمحادثة، بمعرّفه — بطاقته كاملة (عنوان ورقم وموقع).
+  PlaceResult? _shownPlace(String id) {
+    for (final message in _messages.reversed) {
+      for (final place in message.places ?? const <PlaceResult>[]) {
+        if (place.osmId == id) return place;
+      }
+    }
+    return null;
+  }
+
+  /// يجاوب من ذاكرة الأماكن. يرجع false إذا طلع الكلام مش عن الذاكرة، فتكمل
+  /// الرسالة للمصنّف كأن شي ما صار.
+  Future<bool> _answerFromMemory(String text, MemoryRequest request) async {
+    switch (request) {
+      case RecallQuestion():
+        await _recall(text, request);
+        return true;
+
+      case VisitStatement():
+        return _rememberVisit(text, request);
+
+      case ForgetEverything():
+        _showExchange(
+          text,
+          'تبي أمسح كل اللي أتذكره عنك؟ الأماكن والملاحظات ووش ما تاكل وبيتك وشغلك وأصحاب المهن، ومحادثتنا كمان. '
+          'ما أقدر أرجّعها بعدين. طلباتك تبقى بـ«طلباتي».',
+          actionLabel: 'إيه، امسحها',
+          onAction: () async {
+            await clearEverythingRemembered();
+            if (mounted) _showBotNote('تمام، مسحتها كلها ✅');
+          },
+        );
+        return true;
+
+      case ForgetPlace():
+        final places = placesNamed(await _placeMemory.getAll(), request.terms);
+        // أكثر من محل بنفس الاسم: ما نمسح واحد بالتخمين.
+        if (places.isEmpty) return false;
+        if (places.length > 1) {
+          _showExchange(text, 'أتذكر أكثر من محل بهالاسم: ${places.map((p) => p.name).join('، ')}. قل لي الاسم كامل.');
+          return true;
+        }
+        await _placeMemory.forget(places.single.id);
+        if (mounted) _showExchange(text, 'تمام، نسيت ${places.single.name} ✅');
+        return true;
+    }
+  }
+
+  Future<void> _recall(String text, RecallQuestion question) async {
+    final loading = ChatMessage(text: 'خلني أتذكر…', sender: MessageSender.bot, isLoading: true);
+    setState(() {
+      _messages.add(ChatMessage(text: text, sender: MessageSender.user));
+      _messages.add(loading);
+      _sending = true;
+    });
+    _controller.clear();
+    _scrollToBottom();
+
+    var reply = ChatMessage(text: 'ما قدرت أتذكر الحين 😕 حاول مرة ثانية.', sender: MessageSender.bot);
+    try {
+      await _refreshRememberedOrders();
+      reply = _recallMessage(question, answerFromMemory(question, await _placeMemory.getAll()));
+    } finally {
+      if (mounted) {
+        setState(() {
+          // الفقاعة نفسها لا آخر وحدة: خبر عن طلب ممكن ينزل تحتها وإحنا ننتظر.
+          final at = _messages.indexOf(loading);
+          if (at != -1) _messages[at] = reply;
+          _sending = false;
+        });
+        _scrollToBottom();
+        unawaited(_saveTranscript());
+      }
+    }
+  }
+
+  /// طلب من جهاز ثاني أو انلغى قبل شوي: نحدّث قبل ما نجاوب، وبلا شبكة اللي
+  /// على الجهاز بيكفي.
+  Future<void> _refreshRememberedOrders() async {
+    final token = AuthStore.instance.token;
+    if (token == null) return;
+    try {
+      final orders = await _requestService.fetchMyOrders(token).timeout(const Duration(seconds: 4));
+      if (AuthStore.instance.token == token) await _placeMemory.syncOrders(orders);
+    } catch (_) {}
+  }
+
+  /// كلام العميل عن نفسه. يرجع false إذا الرسالة لازم تكمل للمصنّف.
+  Future<bool> _answerPersonal(String text) async {
+    if (parseDietStatement(text) case final statement?) {
+      final removed = statement.forget ? await _personalMemory.removeDiet(statement.facts) : const <DietFact>[];
+      if (!statement.forget) await _personalMemory.addDiet(statement.facts);
+      if (!mounted) return true;
+      // معها طلب: انحفظت، والتذكير بيطلع تحت النتيجة.
+      if (!statement.whole) return false;
+      final said = dietSummary(statement.facts);
+      _showExchange(
+        text,
+        !statement.forget
+            ? 'تمام ✅ أتذكر إن $said. أذكّرك فيها لما تطلب أكل، ومحفوظة على جوالك بس.'
+            : removed.isEmpty
+                ? 'تمام 👌 ما كنت حافظ شي عنها أصلاً.'
+                : 'تمام ✅ شلتها من ذاكرتي.',
+        actionLabel: statement.forget ? null : 'لا، انساها',
+        onAction: statement.forget
+            ? null
+            : () async {
+                await _personalMemory.removeDiet(statement.facts);
+                if (mounted) _showBotNote('نسيتها 👌');
+              },
+        onDeviceOnly: true,
+      );
+      return true;
+    }
+
+    if (parseUsualRequest(text) case final request?) return _orderUsual(text, request);
+
+    if (parseSpotStatement(text) case final statement?) {
+      await _saveSpot(text, statement);
+      return true;
+    }
+    if (searchesNearWork(text) && await _sessionMemory.getSpot(SavedSpot.work) == null) {
+      if (!mounted) return true;
+      _showExchange(
+        text,
+        'للحين ما أعرف وين شغلك 🏢 إذا إنت هناك الحين اضغط الزر وأكمّل بحثك، وإلا قل لي منطقته مثل «شغلي بالعليا».',
+        actionLabel: 'أنا بالشغل الحين، احفظه',
+        onAction: () async {
+          if (_sending) return;
+          if (await _saveCurrentLocationAs(SavedSpot.work) && mounted) _sendQuickReply(text);
+        },
+      );
+      return true;
+    }
+
+    if (parseProfessionalRecall(text) case final recall?) {
+      await _recallProfessional(text, recall);
+      return true;
+    }
+
+    if (asksWhatIsRemembered(text)) {
+      _showExchange(
+        text,
+        'كل اللي أتذكره عنك بمكان واحد، وتقدر تعدّله أو تمسحه 👇',
+        actionLabel: 'افتح ذاكرتي',
+        onAction: _openMemory,
+      );
+      return true;
+    }
+
+    if (parseNoteStatement(text) case final note?) return _saveNote(text, note);
+    return false;
+  }
+
+  void _openMemory() =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MemoryScreen()));
+
+  /// «اطلبلي المعتاد»: نفس أصناف طلبه المتكرر، بسلّة جاهزة للتأكيد.
+  Future<bool> _orderUsual(String text, UsualRequest request) async {
+    final loading = ChatMessage(text: 'أجهّز طلبك المعتاد…', sender: MessageSender.bot, isLoading: true);
+    setState(() {
+      _messages.add(ChatMessage(text: text, sender: MessageSender.user));
+      _messages.add(loading);
+      _sending = true;
+    });
+    _controller.clear();
+    _scrollToBottom();
+
+    var reply = ChatMessage(text: 'ما قدرت أجهّز طلبك المعتاد الحين 😕 حاول مرة ثانية.', sender: MessageSender.bot);
+    var index = -1;
+    try {
+      await _refreshRememberedOrders();
+      final usual = usualOrder(await _placeMemory.getAll(), terms: request.terms);
+      // موضع الفقاعة بعد الانتظار: خبر عن طلب ممكن ينزل تحتها، بس ما بيحرّكها.
+      index = _messages.indexOf(loading);
+      if (usual == null) {
+        reply = ChatMessage(
+          text: AuthStore.instance.isSignedIn
+              ? 'للحين ما عندي طلب سابق ${request.terms.isEmpty ? 'أعيده' : 'من «${request.terms.join(' ')}»'} 🙂 '
+                  'اطلب أول مرة، وبعدها يكفي تقول لي «المعتاد».'
+              : 'سجّل دخولك عشان أعرف طلباتك السابقة، وبعدها يكفي تقول لي «المعتاد».',
+          sender: MessageSender.bot,
+        );
+      } else {
+        final intent = QueryIntent(
+          kind: IntentKind.order,
+          label: usual.place.name,
+          placeName: usual.place.name,
+          orderItems: [for (final i in usual.items) RequestedItem(name: i.label, quantity: i.quantity)],
+        );
+        final resolved = await _catalogService.resolveOrder(businessId: usual.place.id, items: intent.orderItems);
+        final message = _orderMessageFor(resolved, intent, index, shopLabel: usual.place.name);
+        final lead = usual.isHabit
+            ? 'طلبك المعتاد من ${usual.place.name}، طلبته ${_times(usual.times)} 👌'
+            : 'للحين ما عندك طلب تكرره، فهذا آخر طلب لك من ${usual.place.name}.';
+        reply = message.copyWith(text: '$lead\n${message.text}');
+      }
+    } on CatalogException catch (e) {
+      reply = ChatMessage(text: e.message, sender: MessageSender.bot);
+    } catch (_) {
+      // [reply] الافتراضي بيحكيها.
+    } finally {
+      if (mounted) {
+        setState(() {
+          final at = _messages.indexOf(loading);
+          if (at != -1) _messages[at] = reply;
+          _sending = false;
+        });
+        _scrollToBottom();
+        unawaited(_saveTranscript());
+      }
+    }
+    if (index != -1 && IntentService.asksToConfirm(text)) await _autoConfirm(index);
+    return true;
+  }
+
+  static String _times(int n) => switch (n) { 2 => 'مرتين', <= 10 => '$n مرات', _ => '$n مرة' };
+
+  /// «شغلي بالعليا» بتنحفظ فوراً. «احفظ موقعي كشغلي» بنتأكد إنه هناك هلأ.
+  Future<void> _saveSpot(String text, SpotStatement statement) async {
+    final spot = statement.spot;
+    if (statement.area case final area?) {
+      await _sessionMemory.saveSpot(spot, area: area);
+      if (!mounted) return;
+      _showExchange(
+        text,
+        'تمام ✅ أتذكر إن ${spot.yours} بـ$area. قل لي «أقرب مخبز من ${spot == SavedSpot.work ? 'الشغل' : 'بيتي'}» وأدوّر هناك.',
+        actionLabel: 'لا، انساه',
+        onAction: () async {
+          await _sessionMemory.clearSpot(spot);
+          if (mounted) _showBotNote('نسيته 👌');
+        },
+      );
+      return;
+    }
+    _showExchange(
+      text,
+      'إنت الحين ب${spot == SavedSpot.work ? 'الشغل' : 'البيت'}؟ أحفظ المكان اللي إنت فيه.',
+      actionLabel: 'إيه، احفظه',
+      onAction: () async {
+        if (await _saveCurrentLocationAs(spot) && mounted) _showBotNote('تمام ✅ حفظت موقع ${spot.yours}.');
+      },
+    );
+  }
+
+  Future<bool> _saveCurrentLocationAs(SavedSpot spot) async {
+    try {
+      final position = await _getPosition();
+      await _sessionMemory.saveSpot(spot, lat: position.latitude, lng: position.longitude);
+      return true;
+    } on LocationException catch (e) {
+      if (mounted) _showBotNote(e.message);
+    } catch (_) {
+      if (mounted) _showBotNote('ما قدرت أحدد موقعك الحين 😕 حاول مرة ثانية.');
+    }
+    return false;
+  }
+
+  /// بيته أو شغله محفوظ كمنطقة: البحث يصير فيها. ومحفوظ كنقطة: نقطة
+  /// الانطلاق بتكفي، وكلمة «الشغل» ما بتنفع اسم منطقة.
+  Future<List<QueryIntent>> _aroundSavedSpot(String text, List<QueryIntent> intents) async {
+    final spot = searchesNearWork(text)
+        ? SavedSpot.work
+        : _homeMention.hasMatch(text)
+            ? SavedSpot.home
+            : null;
+    if (spot == null) return intents;
+    final saved = await _sessionMemory.getSpot(spot);
+    return [
+      for (final intent in intents)
+        intent.kind == IntentKind.place && (intent.area == null || isSpotWord(intent.area!))
+            ? intent.withArea(saved?.area)
+            : intent,
+    ];
+  }
+
+  Future<void> _recallProfessional(String text, ProfessionalRecall recall) async {
+    final all = (await _personalMemory.load()).professionalsOf(AuthStore.instance.customer?.id);
+    if (!mounted) return;
+    final label = recall.profession.label;
+    final known = all.where((p) => p.profession == recall.profession.slug).toList();
+    if (known.isEmpty) {
+      _showExchange(
+        text,
+        AuthStore.instance.isSignedIn
+            ? 'ما أتذكر $label طلبته من هنا 🤔 أتذكر اللي ترسل لهم طلب من التطبيق.'
+            : 'سجّل دخولك عشان أعرف مين طلبت قبل.',
+        actionLabel: 'دوّر لي على أقرب $label',
+        onAction: () => _sendQuickReply('أقرب $label'),
+      );
+      return;
+    }
+    if (recall.again) {
+      await _requestAgain(text, known.first);
+      return;
+    }
+    _showExchange(
+      text,
+      [
+        'أتذكر 👌 ${professionalPhrase(known.first)}.',
+        if (known.length > 1) ...['وقبله:', for (final p in known.skip(1).take(3)) '• ${professionalPhrase(p)}'],
+      ].join('\n'),
+      actionLabel: 'اطلب ${known.first.name} مرة ثانية',
+      onAction: () {
+        if (!_sending) _requestAgain('أبي أطلب ${known.first.name} مرة ثانية', known.first);
+      },
+    );
+  }
+
+  /// بطاقته بتنجاب من جديد: ممكن غيّر منطقته أو وقّف شغل، وبطاقة قديمة
+  /// بتبعت طلب ما بيوصل.
+  Future<void> _requestAgain(String text, RememberedProfessional known) async {
+    final loading = ChatMessage(text: 'أشوف إذا ${known.name} متاح…', sender: MessageSender.bot, isLoading: true);
+    setState(() {
+      _messages.add(ChatMessage(text: text, sender: MessageSender.user));
+      _messages.add(loading);
+      _sending = true;
+    });
+    _controller.clear();
+    _scrollToBottom();
+
+    var reply = ChatMessage(text: 'ما قدرت أوصل لـ${known.name} الحين 😕 حاول مرة ثانية.', sender: MessageSender.bot);
+    try {
+      final origin = await _resolveOrigin('');
+      final found =
+          await _professionalsService.search(lat: origin.lat, lng: origin.lng, profession: known.profession);
+      final same = found.where((p) => p.id == known.id).firstOrNull;
+      final index = _messages.indexOf(loading);
+      reply = found.isEmpty
+          ? ChatMessage(
+              text: '${known.name} مو متاح قريب منك الحين، وما لقيت ${known.professionLabel} غيره 😕',
+              sender: MessageSender.bot,
+            )
+          : _professionalsMessage(
+              text: same != null
+                  ? 'هذا ${known.name} 👇 اكتب له وش الشغلة وأكّد.'
+                  : '${known.name} مو متاح قريب منك الحين 😕 بس هذولا قريبين:',
+              intent: IntentService.byProfessionSlug(known.profession),
+              professionals: found,
+              selected: same,
+              origin: origin,
+              index: index,
+            );
+    } on LocationException catch (e) {
+      reply = ChatMessage(text: e.message, sender: MessageSender.bot);
+    } on ProfessionalsException catch (e) {
+      reply = ChatMessage(text: e.message, sender: MessageSender.bot);
+    } catch (_) {
+      // [reply] الافتراضي بيحكيها.
+    } finally {
+      if (mounted) {
+        setState(() {
+          final at = _messages.indexOf(loading);
+          if (at != -1) _messages[at] = reply;
+          _sending = false;
+        });
+        _scrollToBottom();
+        unawaited(_saveTranscript());
+      }
+    }
+  }
+
+  /// «تذكر إن الشاورما هون مالحة». المحل: اللي سمّاه، وإلا اللي قدامه.
+  Future<bool> _saveNote(String text, NoteStatement note) async {
+    final known = <String, RememberedPlace>{
+      for (final p in await _placeMemory.getAll()) p.id: p,
+      for (final m in _messages) ...{
+        for (final p in m.places ?? const <PlaceResult>[]) p.osmId: RememberedPlace(id: p.osmId, name: p.name),
+        if (m.requestFlow?.catalog case final c?) c.businessId: RememberedPlace(id: c.businessId, name: c.businessName),
+      },
+    };
+    if (!mounted) return true;
+    final named = placesNamed(known.values.toList(), note.terms);
+    final place = named.length == 1 ? (id: named.single.id, name: named.single.name) : _placeInFront();
+    // سمّى أكثر من محل، أو ما قال «هون»: ما بنربطها بمحل بالتخمين.
+    if (place == null || (named.length != 1 && !note.here)) {
+      if (!note.explicit && !note.here) return false;
+      _showExchange(text, 'عن أي محل؟ 🤔 قل لي «ملاحظة على» واسم المحل، وبعدها نقطتين والملاحظة.');
+      return true;
+    }
+    final saved = await _personalMemory.addNote(placeId: place.id, placeName: place.name, text: note.text);
+    if (!mounted) return true;
+    _showExchange(
+      text,
+      'تمام ✅ أتذكر عن ${place.name}: «${saved.text}». أوريك إياها لما يطلع معك أو تطلب منه.',
+      actionLabel: 'امسحها',
+      onAction: () async {
+        await _personalMemory.removeNote(saved);
+        if (mounted) _showBotNote('مسحتها 👌');
+      },
+    );
+    return true;
+  }
+
+  /// المحل اللي عم يحكي عنه: آخر سلّة، أو نتيجة وحدة. قائمة محلات ما بتحدد.
+  ({String id, String name})? _placeInFront() {
+    for (final m in _messages.reversed) {
+      if (m.requestFlow?.catalog case final c?) return (id: c.businessId, name: c.businessName);
+      final places = m.places ?? const <PlaceResult>[];
+      if (places.length == 1) return (id: places.single.osmId, name: places.single.name);
+      if (places.isNotEmpty) return null;
+    }
+    return null;
+  }
+
+  ChatMessage _recallMessage(RecallQuestion question, MemoryAnswer answer) {
+    final cards = [
+      for (final hit in answer.hits)
+        if (hit.place case final place?) place,
+    ];
+    final category = question.category;
+    final first = answer.hits.firstOrNull;
+    final items = answer.event?.items ?? const <RememberedItem>[];
+
+    // خطوة وحدة بعد الجواب: يعيد طلبه، أو يطلب من نفس المحل، أو يدوّر على
+    // غيره إذا ما عندنا جواب.
+    final (String, String)? next = first != null && first.isOrderable && items.isNotEmpty
+        ? ('اطلب نفسه مرة ثانية', 'اطلب لي من ${first.name} ${answer.event!.itemsText}')
+        : first != null && first.isOrderable
+            ? ('اطلب من ${first.name}', 'أبي أطلب من ${first.name}')
+            : first == null && category != null
+                ? ('دوّر لي على أقرب ${category.label}', 'أقرب ${category.label}')
+                : null;
+
+    return ChatMessage(
+      text: answer.text,
+      sender: MessageSender.bot,
+      places: cards.isEmpty ? null : cards,
+      onOrder: cards.any((p) => p.isOurs) ? _openCatalog : null,
+      actionLabel: next?.$1,
+      onAction: next == null ? null : () => _sendQuickReply(next.$2),
+    );
+  }
+
+  /// أنواع يستاهل نسأل عن اسمها لما يحكي «رحت على مخبز» بس. ما نسأل اللي
+  /// رجع من مستشفى أي مستشفى كان.
+  static const Set<String> _askNameFor = {'bakery', 'restaurant', 'cafe', 'sweets', 'supermarket', 'butcher'};
+
+  Future<bool> _rememberVisit(String text, VisitStatement visit) async {
+    final all = await _placeMemory.getAll();
+    if (!mounted) return true;
+
+    ({String id, String name})? known;
+    final name = visit.name;
+    if (name != null) {
+      final shown = findShownShop(_findLastShown()?.places ?? const [], name: name);
+      final remembered = shown == null
+          ? findShownShop([for (final p in all) if (p.place != null) p.place!], name: name)
+          : null;
+      final match = shown ?? remembered;
+      if (match != null) known = (id: match.osmId, name: match.name);
+    } else {
+      // «رحت على المخبز» وهو فاتح طريق مخبز واحد قبلها: هو المقصود.
+      final recent = all.where((p) =>
+          p.categorySlug == visit.category.slug &&
+          p.events.any((e) => e.kind == MemoryKind.directions && DateTime.now().difference(e.at) < const Duration(days: 2)));
+      if (recent.length == 1) known = (id: recent.single.id, name: recent.single.name);
+    }
+
+    if (known == null && name == null) {
+      if (!_askNameFor.contains(visit.category.slug)) return false;
+      _showExchange(text, 'صحتين 😋 وش اسمه؟ قل لي «رحت على ${visit.category.word} …» مع الاسم وأتذكره.');
+      return true;
+    }
+
+    // «امبارح» بلا ساعة: الظهر، نص اليوم اللي حكى عنه.
+    final from = visit.range?.from;
+    final now = DateTime.now();
+    final at = from == null || !from.isBefore(DateTime(now.year, now.month, now.day))
+        ? now
+        : DateTime(from.year, from.month, from.day, 12);
+    final placeName = known?.name ?? name!;
+    final id = await _placeMemory.rememberVisit(
+      placeName,
+      knownId: known?.id,
+      categorySlug: visit.category.slug,
+      at: at,
+    );
+    if (!mounted) return true;
+    _showExchange(
+      text,
+      'تمام ✅ أتذكر إنك رحت على $placeName ${memoryWhen(at)}.',
+      actionLabel: 'لا، انساه',
+      onAction: () async {
+        await _placeMemory.forgetLastVisit(id);
+        if (mounted && _visitCheck?.place.id == id) setState(() => _visitCheck = null);
+        if (mounted) _showBotNote('نسيته 👌');
+      },
+    );
+    // حكى للتو إنه راح: أحسن وقت نسأله، وما في داعي ننتظر.
+    final saved = await _placeMemory.find(id);
+    final event = saved?.events.where((e) => e.kind == MemoryKind.visited).firstOrNull;
+    if (mounted && saved != null && event != null && saved.opinion == null && reviewableCategories.contains(saved.categorySlug)) {
+      setState(() => _visitCheck = (place: saved, event: event));
+    }
+    return true;
+  }
+
+  /// رسالة العميل ورد جاهز عليها، ومعه زر إذا في خطوة بعده.
+  void _showExchange(
+    String text,
+    String reply, {
+    String? actionLabel,
+    VoidCallback? onAction,
+    bool onDeviceOnly = false,
+  }) {
+    setState(() {
+      _messages.add(ChatMessage(text: text, sender: MessageSender.user, onDeviceOnly: onDeviceOnly));
+      _messages.add(ChatMessage(
+        text: reply,
+        sender: MessageSender.bot,
+        actionLabel: actionLabel,
+        onAction: onAction,
+        onDeviceOnly: onDeviceOnly,
+      ));
+    });
+    _controller.clear();
+    _scrollToBottom();
+    unawaited(_saveTranscript());
   }
 
   /// «أكّد الطلب» مكتوبةً أو منطوقة: يؤكّد آخر طلب مفتوح بالمحادثة كأن
@@ -1324,7 +2179,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _sending = false;
         });
         _scrollToBottom();
-        unawaited(_sessionMemory.saveTranscript(_persistableMessages));
+        unawaited(_saveTranscript());
       }
     }
   }
@@ -1340,19 +2195,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final flow = _messages[index].requestFlow;
     if (flow == null || flow.cart.isEmpty || flow.stage != RequestFlowStage.confirming) return;
 
+    // «…وأكّد» انقالت قبل ما يشوف السلّة: صنف فيه حساسيته ما بينبعت لحاله.
+    final conflicts = dietConflicts(
+      (await _personalMemory.load()).diet.where((d) => d.kind != DietKind.avoid).toList(),
+      [for (final line in flow.cart.lines) line.label],
+    );
+    if (!mounted) return;
+
     final String reply;
-    if (flow.missingItems.isNotEmpty) {
+    if (conflicts.isNotEmpty) {
+      reply = 'ما أكّدت الطلب للحين. ${conflicts.first.text} راجع السلّة فوق 👆 وإذا تبيه قل لي «أكّد» وأرسله.';
+    } else if (flow.missingItems.isNotEmpty) {
       reply = 'ما أكّدت الطلب لأن ${flow.missingItems.join(' و')} مو موجود عند ${flow.catalog.businessName} — '
           'راجع السلّة فوق 👆 وإذا تناسبك قل لي «أكّد» وأرسلها.';
     } else {
       reply = await _confirmFlowAt(index);
     }
     if (!mounted) return;
-    setState(() => _messages.add(ChatMessage(text: reply, sender: MessageSender.bot)));
+    setState(() => _messages.add(ChatMessage(text: reply, sender: MessageSender.bot, onDeviceOnly: conflicts.isNotEmpty)));
     _scrollToBottom();
   }
 
-  /// هل آخر رد لريكو سلّة (أو طلب صاحب مهنة) تنتظر التأكيد؟ — الشرط اللي
+  /// هل آخر رد لـMIVO سلّة (أو طلب صاحب مهنة) تنتظر التأكيد؟ — الشرط اللي
   /// يخلّي "تمام" وحدها تأكيداً.
   bool _lastReplyAwaitsConfirm() {
     final last = _messages.lastWhere((m) => m.sender == MessageSender.bot && !m.isLoading,
@@ -1364,7 +2228,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return last.professionalFlow?.stage == ProfessionalFlowStage.confirming;
   }
 
-  /// يؤكّد تدفّق الطلب في [index] بنفس مسار زر البطاقة، ويرجّع رد ريكو.
+  /// يؤكّد تدفّق الطلب في [index] بنفس مسار زر البطاقة، ويرجّع رد MIVO.
   Future<String> _confirmFlowAt(int index) async {
     const noOpenOrder = 'ما عندك طلب مفتوح أأكّده 🤔 قل لي وش تبي تطلب ومن وين، وأجهّزه لك.';
     if (index == -1) return noOpenOrder;
@@ -1393,7 +2257,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       await _confirmRequest(index);
       final after = _messages[index].requestFlow!;
       if (after.stage == RequestFlowStage.submitted) {
-        return 'تم ✅ أكّدت طلبك من $shop، وبيتواصلون معك قريباً على رقمك.';
+        return after.noteMissed
+            ? 'تم ✅ أكّدت طلبك من $shop، بس ملاحظتك ما وصلتهم. قل لهم عنها لما يتواصلوا معك.'
+            : 'تم ✅ أكّدت طلبك من $shop، ويتواصلون معك قريباً على رقمك.';
       }
       return after.errorMessage ??
           'ما أكّدت الطلب للحين — سجّل دخولك عشان يوصل لـ$shop باسمك ورقمك، وبعدها قل لي «أكّد».';
@@ -1448,7 +2314,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _sending = false;
     });
     _scrollToBottom();
-    unawaited(_sessionMemory.saveTranscript(_persistableMessages));
+    unawaited(_saveTranscript());
   }
 
   /// يحوّل تسجيل المستخدم إلى نص ويرسله فوراً — بلا ضغطة إرسال ثانية.
@@ -1502,8 +2368,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// ملاحظة قصيرة من ريكو داخل المحادثة (لا نتائج معها) — أنسب من SnackBar
-  /// لأن كل كلام ريكو الثاني يوصل كفقاعة.
+  /// ملاحظة قصيرة من MIVO داخل المحادثة (لا نتائج معها) — أنسب من SnackBar
+  /// لأن كل كلام MIVO الثاني يوصل كفقاعة.
   void _showBotNote(String text, {String? actionLabel, VoidCallback? onAction}) {
     setState(() {
       _messages.add(ChatMessage(
@@ -1619,6 +2485,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       onToggleShowAll: () => _updateFlow(index, (f) => f.copyWith(showAllProducts: !f.showAllProducts)),
       onConfirm: () => _confirmRequest(index),
       onRequestLogin: () => _signInThenConfirm(index),
+      onNoteChanged: (note) => _updateFlow(index, (f) => f.copyWith(note: note, clearNote: note == null)),
       onBack: () => _updateFlow(index, (f) => f.copyWith(stage: RequestFlowStage.browsing, clearError: true)),
     );
   }
@@ -1688,7 +2555,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// "اتصل على مطعم الماهر" — يلقى المحل ويفتح تطبيق الهاتف برقمه.
   ///
-  /// ريكو ما يتصل بنفسه: يجهّز الرقم، والمستخدم يضغط اتصال (iOS يطلب
+  /// MIVO ما يتصل بنفسه: يجهّز الرقم، والمستخدم يضغط اتصال (iOS يطلب
   /// موافقته أصلاً). المحل يُحل مثل الطلب بالضبط — من آخر قائمة عرضناها
   /// أولاً ([findShownShop])، وإلا بالبحث باسمه حول موقعه.
   Future<ChatMessage> _resolveCallMessage(
@@ -1736,7 +2603,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   ChatMessage _callMessageFor(PlaceResult place, {required bool dial}) {
     final phone = place.phone?.trim();
     // محل مسجّل عندنا: الطلب منه من هنا أسهل من مكالمة، فنقولها.
-    final orderable = place.source == 'rico';
+    final orderable = place.isOurs;
 
     if (phone == null || phone.isEmpty) {
       return ChatMessage(
@@ -1749,7 +2616,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
 
-    if (dial) unawaited(openDialer(phone));
+    if (dial) {
+      unawaited(VisitReminders.askOnce(context, place).then((_) => openDialer(phone)).then((opened) async {
+        if (opened) await _placeMemory.remember(place, MemoryKind.called);
+      }));
+    }
 
     return ChatMessage(
       text: orderable
@@ -1766,7 +2637,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<ChatMessage> _orderFromShownShop(PlaceResult place, QueryIntent intent, int index) async {
     // نتائج Google/OSM الاحتياطية ما لها قائمة عندنا ولا أحد يستقبل الطلب —
     // نقولها صراحة بدل ما نتظاهر بطلب ما راح يوصل.
-    if (place.source != 'rico') {
+    if (!place.isOurs) {
       return ChatMessage(
         text: '${place.name} مو مسجّل عندنا للحين، فما أقدر أطلب منه 😕 '
             'اختر محل ثاني من القائمة، أو قل لي وش تبي وأدوّر لك على محل عنده.',
@@ -1888,10 +2759,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final webFuture = _webOffersService.fetchPrices(items: intent.orderItems, lat: origin.lat, lng: origin.lng);
     // المقارنة المحلية لو فشلت ما توقف الرد: أسعار الإنترنت تقدر تجاوب
     // لحالها، والخطأ ما يُقال إلا إذا ما عندنا شي غيره.
-    var comparisons = const <PriceComparison>[];
+    var result = const PriceComparisonResult(comparisons: []);
     String? localError;
     try {
-      comparisons = await _catalogService.comparePrices(
+      result = await _catalogService.comparePrices(
         items: intent.orderItems,
         lat: origin.lat,
         lng: origin.lng,
@@ -1906,6 +2777,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final webPrices = await webFuture;
     final hasWeb = webPrices.any((c) => c.offers.isNotEmpty);
 
+    final comparisons = result.comparisons;
     final found = comparisons.where((c) => c.offers.isNotEmpty).toList();
     if (found.isEmpty) {
       if (hasWeb) {
@@ -1930,18 +2802,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         for (final o in c.offers) ImpressionItem(businessId: o.businessId),
     ]));
 
+    final saving = result.splitSaving;
     return ChatMessage(
-      text: _compareLead(comparisons),
+      text: _compareLead(result),
       sender: MessageSender.bot,
       understandingIntent: intent,
       priceComparisons: comparisons,
-      onOrderOffer: (offer) => _orderOffer(index, offer),
+      onOrderOffer: (offer) => _orderOffer(
+        index,
+        offer,
+        quantity: comparisons
+            .firstWhere((c) => c.offers.contains(offer), orElse: () => comparisons.first)
+            .quantity,
+      ),
+      priceBaskets: result.baskets.isEmpty ? null : result.baskets,
+      splitSaving: saving,
+      splitShopCount: saving == null ? 0 : result.split!.shopCount,
+      onOrderBasket: (basket) => _orderBasket(index, basket),
       webPrices: hasWeb ? webPrices : null,
     );
   }
 
   /// ما فيه محل قريب مسجّل عنده الصنف، بس له سعر أونلاين: نقولها كذا بالضبط
-  /// — الأرخص أونلاين جواب، بس مو من محل يطلب منه ريكو.
+  /// — الأرخص أونلاين جواب، بس مو من محل يطلب منه MIVO.
   static String _webOnlyCompareLead(String label, List<WebPriceComparison> webPrices) {
     final first = webPrices.firstWhere((c) => c.offers.isNotEmpty);
     final best = first.offers.first;
@@ -1952,8 +2835,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// سطر الرد فوق المقارنة: الجواب نفسه أولاً (وين الأرخص وبكم)، ثم الدعوة
   /// للطلب — بطاقة بلا جملة تقول النتيجة تخلّيه يقرأ الجدول ليعرف الجواب.
-  static String _compareLead(List<PriceComparison> comparisons) {
+  ///
+  /// لأكثر من صنف الجواب هو المحل اللي عنده القائمة كلها بأقل مجموع: الطلب
+  /// من محل واحد بالمرة، فثلاث فائزين متفرّقين ما بيجاوبوا «من وين أطلب؟».
+  static String _compareLead(PriceComparisonResult result) {
+    final comparisons = result.comparisons;
     if (comparisons.length > 1) {
+      final best = result.bestCompleteBasket;
+      if (best != null) {
+        return 'أرخص محل عنده قائمتك كلها ${best.businessName}، المجموع ${priceLabel(best.total)} 👌 '
+            'اضغط «اطلب الكل» وأجهّز لك الطلب، أو اطلب كل صنف لحاله من تحت.';
+      }
+      if (result.baskets.isNotEmpty) {
+        final top = result.baskets.first;
+        return 'ما فيه محل قريب عنده قائمتك كلها 😕 أكثر واحد عنده منها ${top.businessName} '
+            '(ناقصه ${top.missing.join('، ')}) 👇 أو اطلب كل صنف من المحل اللي يناسبك.';
+      }
       return 'قارنت لك الأسعار حولك 👇 اضغط «اطلبه» عند المحل اللي يناسبك وأجهّز لك الطلب.';
     }
     final comparison = comparisons.single;
@@ -1962,7 +2859,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (comparison.offers.length == 1) {
       return 'لقيت ${comparison.requested} عند ${best.businessName} بس، بـ$price 👇 اضغط «اطلبه» وأجهّزه لك.';
     }
-    return 'أرخص ${comparison.requested} حولك عند ${best.businessName} بـ$price 👌 اضغط «اطلبه» وأجهّز لك الطلب.';
+    final value = comparison.offers.where((o) => o.bestValue).firstOrNull;
+    final valueNote = value == null
+        ? ''
+        : ' وإذا تبي الأوفر بال${value.unitPricePer}، ${value.businessName} بـ${value.unitPriceLabel}.';
+    return 'أرخص ${comparison.requested} حولك عند ${best.businessName} بـ$price 👌$valueNote اضغط «اطلبه» وأجهّز لك الطلب.';
   }
 
   /// «اطلبه» على محل من المقارنة: يجهّز سلّة فيها الصنف نفسه من هذا المحل،
@@ -1970,7 +2871,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   ///
   /// المقارنة تبقى مكانها والسلّة تنزل تحتها: لو غيّر رأيه يرجع يطلب من
   /// محل ثاني بلا ما يعيد السؤال.
-  Future<void> _orderOffer(int index, PriceOffer offer) async {
+  Future<void> _orderOffer(int index, PriceOffer offer, {int quantity = 1}) async {
     if (index >= _messages.length) return;
     setState(() => _messages[index] = _messages[index].copyWith(busyShopId: PriceComparisonCard.offerKey(offer)));
 
@@ -1991,7 +2892,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           sender: MessageSender.bot,
           requestFlow: RequestFlow(
             catalog: catalog,
-            cart: Cart(lines: [CartLine.fromProduct(products.first)]),
+            cart: Cart(lines: [CartLine.fromProduct(products.first).withQuantity(quantity)]),
             stage: RequestFlowStage.confirming,
           ),
           catalogActions: _catalogActionsFor(cartIndex),
@@ -2009,7 +2910,68 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _messages.add(message);
     });
     _scrollToBottom();
-    unawaited(_sessionMemory.saveTranscript(_persistableMessages));
+    unawaited(_saveTranscript());
+  }
+
+  /// «اطلب الكل» على سلّة محل من المقارنة: يجهّز سلّة فيها كل أصناف القائمة
+  /// اللي عنده، بالكميات المطلوبة، على خطوة المراجعة — مثل «اطلبه» بس للقائمة.
+  ///
+  /// القائمة تُقرأ من جديد من المحل: صنف انباع بين المقارنة والضغط ينشال
+  /// من السلّة ويُقال، بدل ما يرفضه الخادم عند التأكيد.
+  Future<void> _orderBasket(int index, BasketOption basket) async {
+    if (index >= _messages.length) return;
+    setState(() => _messages[index] = _messages[index].copyWith(busyShopId: PriceComparisonCard.basketKey(basket)));
+
+    ChatMessage message;
+    try {
+      final catalog = await _catalogService.fetchCatalog(basket.businessId);
+      final byId = {for (final p in catalog.products) p.id: p};
+      final lines = <CartLine>[];
+      final gone = <String>[];
+      for (final line in basket.lines) {
+        final product = byId[line.productId];
+        if (product == null) {
+          gone.add(line.productName);
+        } else {
+          lines.add(CartLine.fromProduct(product).withQuantity(line.quantity));
+        }
+      }
+
+      if (lines.isEmpty) {
+        message = ChatMessage(
+          text: 'الأصناف ما عادت متوفرة عند ${basket.businessName} 😕 جرّب محل ثاني من المقارنة.',
+          sender: MessageSender.bot,
+        );
+      } else {
+        final missing = [...basket.missing, ...gone];
+        final cartIndex = _messages.length;
+        message = ChatMessage(
+          text: missing.isEmpty
+              ? 'جهّزت لك قائمتك كلها من ${catalog.businessName} 👇 راجع الكميات وأكّد الطلب.'
+              : 'جهّزت لك الموجود من ${catalog.businessName} 👇 ناقصه ${_itemsPhrase(missing)}. راجع وأكّد الطلب.',
+          sender: MessageSender.bot,
+          requestFlow: RequestFlow(
+            catalog: catalog,
+            cart: Cart(lines: lines),
+            stage: RequestFlowStage.confirming,
+            missingItems: missing,
+          ),
+          catalogActions: _catalogActionsFor(cartIndex),
+        );
+      }
+    } on CatalogException catch (e) {
+      message = ChatMessage(text: e.message, sender: MessageSender.bot);
+    } catch (_) {
+      message = ChatMessage(text: 'ما قدرت أجهّز طلبك من ${basket.businessName} الحين 😕', sender: MessageSender.bot);
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _messages[index] = _messages[index].copyWith(clearBusyShop: true);
+      _messages.add(message);
+    });
+    _scrollToBottom();
+    unawaited(_saveTranscript());
   }
 
   /// رسالة «اختر من وين تطلب» — المحلات مرتّبة بمن عنده طلبك أولاً.
@@ -2065,7 +3027,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     setState(() => _messages[at] = message);
     _scrollToBottom();
     if (_confirmWhenPicked.remove(index)) await _autoConfirm(index);
-    unawaited(_sessionMemory.saveTranscript(_persistableMessages));
+    unawaited(_saveTranscript());
   }
 
   /// "كنافة" / "كنافة وأرز بحليب" / "كنافة وأرز بحليب و٢ غيرها" — عربية تُقرأ،
@@ -2153,14 +3115,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
 
     try {
-      await _requestService.submitRequest(
+      final noteReached = await _requestService.submitRequest(
         businessId: flow.catalog.businessId,
         token: token,
         items: flow.cart.toRequestItems(),
         clientRef: flow.clientRef,
+        note: flow.note,
       );
+      unawaited(_placeMemory.rememberOrder(
+        businessId: flow.catalog.businessId,
+        businessName: flow.catalog.businessName,
+        items: [for (final l in flow.cart.lines) RememberedItem(l.label, l.quantity)],
+        place: _shownPlace(flow.catalog.businessId),
+      ));
       if (!mounted) return;
-      settle((f) => f.copyWith(stage: RequestFlowStage.submitted));
+      settle((f) => f.copyWith(stage: RequestFlowStage.submitted, noteMissed: !noteReached));
       // من هنا نتابع ردّ المحل ونقوله بالمحادثة أول ما يصير.
       _orderWatcher.watch();
     } on RequestException catch (e) {
@@ -2174,6 +3143,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ));
     } finally {
       _scrollToBottom();
+      unawaited(_saveTranscript());
     }
   }
 
@@ -2214,19 +3184,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     itemCount: _messages.length,
                     itemBuilder: (context, index) {
                       final message = _messages[index];
-                      return MessageBubble(
+                      final bubble = MessageBubble(
                         message: message,
                         showAvatar: _startsBotGroup(index),
                         // التعديل لرسائل المستخدم وحدها، ومعطّل أثناء انشغال
-                        // ريكو — تعديل سؤال وجوابه لسه جاي يترك المحادثة نصّين.
+                        // MIVO — تعديل سؤال وجوابه لسه جاي يترك المحادثة نصّين.
                         onEdit: message.sender == MessageSender.user && !_sending && !_transcribing
                             ? () => _beginEditMessage(message)
                             : null,
                         editing: identical(message, _editingMessage),
                       );
+                      if (index != min(_restoredCount, _messages.length) - 1) return bubble;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [bubble, _NewChatDivider(onTap: _sending ? null : _startNewChat)],
+                      );
                     },
                   ),
           ),
+          if (_visitCheck case final check?)
+            VisitCheckCard.place(place: check.place, event: check.event, onAnswer: _answerVisitCheck)
+          else if (_professionalCheck case final professional?)
+            VisitCheckCard.professional(professional: professional, onAnswer: _answerProfessionalCheck),
           ChatComposer(
             controller: _controller,
             onSend: _handleSend,
@@ -2244,11 +3223,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// أول رسالة من ريكو في سلسلة رسائله المتتالية — هي وحدها تحمل صورته، فلا
+  /// أول رسالة من MIVO في سلسلة رسائله المتتالية — هي وحدها تحمل صورته، فلا
   /// تتكرر الأيقونة في كل سطر من ردٍّ واحد وصل على عدة فقاعات.
   bool _startsBotGroup(int index) {
     if (_messages[index].sender != MessageSender.bot) return false;
     if (index == 0) return true;
     return _messages[index - 1].sender != MessageSender.bot;
   }
+}
+
+/// بين المحادثة الراجعة من آخر مرة والجديدة.
+class _NewChatDivider extends StatelessWidget {
+  final VoidCallback? onTap;
+  const _NewChatDivider({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        child: Row(
+          children: [
+            const Expanded(child: Divider(color: RicoColors.hairline)),
+            TextButton.icon(
+              onPressed: onTap,
+              icon: const Icon(Icons.add_comment_outlined, size: 16),
+              label: const Text('محادثة جديدة'),
+            ),
+            const Expanded(child: Divider(color: RicoColors.hairline)),
+          ],
+        ),
+      );
 }

@@ -30,6 +30,10 @@ export interface LlmRequest {
   maxTokens: number;
   /// Overrides the purpose's default deadline (see DEFAULT_TIMEOUT_MS).
   timeoutMs?: number;
+  /// How hard a gpt-oss model thinks before answering; 'low' when unset.
+  /// Measured on the agent corpus, 'medium' on every message scored the same
+  /// and took twice as long — it earns its time only on a second look.
+  effort?: 'low' | 'medium';
 }
 
 /// How long one complete() may take, the whole model chain included.
@@ -56,7 +60,7 @@ export interface LlmResult {
   model: string | null;
 }
 
-/// The one place Rico talks to a language model.
+/// The one place MIVO talks to a language model.
 ///
 /// Before this, /classify and /compose each held their own copy of the same
 /// fetch, so changing provider meant editing both and keeping them in step.
@@ -100,6 +104,7 @@ export class LlmService {
     const signal = AbortSignal.timeout(request.timeoutMs ?? DEFAULT_TIMEOUT_MS[request.purpose]);
     let response: Response | undefined;
     let data: any;
+    let detail = '';
     for (const [index, model] of attempts.entries()) {
       try {
         response = await fetch(provider.url, {
@@ -123,14 +128,40 @@ export class LlmService {
         throw new HttpException({ error: 'upstream_unreachable' }, HttpStatus.BAD_GATEWAY);
       }
 
-      if (response.status === 429 && index < attempts.length - 1) {
-        console.warn(`[llm] ${request.purpose}: ${model} rate limited, trying ${attempts[index + 1]}`);
+      // 413 is Groq's answer when one request alone exceeds the key's
+      // tokens-per-minute ceiling for that model — the same "try the next
+      // bucket" situation as a 429, not a bad request on our side. Treating
+      // it as fatal meant a single over-limit model ended the chain and the
+      // customer got a 502 while a working model sat untried.
+      if ((response.status === 429 || response.status === 413) && index < attempts.length - 1) {
+        console.warn(`[llm] ${request.purpose}: ${model} returned ${response.status}, trying ${attempts[index + 1]}`);
         continue;
+      }
+
+      // The provider says *why* in the body — which model, which limit, how
+      // many tokens were asked for. Throwing only the status turned every
+      // upstream refusal into the same unreadable 502, so the body goes to
+      // the log (never to the customer: it can name the key's org).
+      if (!response.ok) {
+        try {
+          detail = (await response.text()).slice(0, 500);
+        } catch {
+          // Body already consumed or unreadable — the status alone still logs.
+        }
+        // The model wrote something that isn't JSON, or ran out of tokens
+        // before closing it. That is one bad roll, not a bad request: the
+        // next model nearly always answers the same message.
+        const badRoll = response.status === 400 && detail.includes('json_validate_failed');
+        if (badRoll && index < attempts.length - 1) {
+          console.warn(`[llm] ${request.purpose}: ${model} returned ${response.status}, trying ${attempts[index + 1]}`);
+          continue;
+        }
       }
       break;
     }
 
     if (!response!.ok) {
+      console.warn(`[llm] ${request.purpose}: upstream ${response!.status} ${detail}`);
       throw new HttpException({ error: 'upstream_error', status: response!.status }, HttpStatus.BAD_GATEWAY);
     }
 
@@ -180,7 +211,7 @@ export class LlmService {
       // OpenRouter spells this differently per model and silently drops
       // parameters it doesn't recognise, so it isn't sent there — and Groq
       // rejects it outright on models without a reasoning mode.
-      body.reasoning_effort = 'low';
+      body.reasoning_effort = request.effort ?? 'low';
     }
 
     return body;

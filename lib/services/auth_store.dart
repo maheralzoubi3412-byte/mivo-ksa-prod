@@ -5,6 +5,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/customer.dart';
 import 'auth_service.dart';
+import 'personal_memory_service.dart';
+import 'personal_requests.dart';
+import 'place_memory_service.dart';
+import 'session_memory_service.dart';
 
 /// حالة الدخول في التطبيق كله — مصدر واحد للحقيقة يستمع له أي ودجت عبر
 /// [ListenableBuilder].
@@ -160,6 +164,7 @@ class AuthStore extends ChangeNotifier {
 
     final prefs = await SharedPreferences.getInstance();
     await _clear(prefs);
+    await PlaceMemoryService().forgetOrders();
 
     if (token != null) {
       try {
@@ -168,6 +173,31 @@ class AuthStore extends ChangeNotifier {
         // تجاهل: الخروج المحلي تم.
       }
     }
+  }
+
+  /// يحذف الحساب على الخادم ثم يُفرغ الجهاز.
+  ///
+  /// الترتيب مقصود وهو عكس [signOut]: الخادم أولاً، والمحلي بعد نجاحه. لو
+  /// فشلت الشبكة يبقى المستخدم داخلاً ويشوف الخطأ، فيعيد المحاولة — بدل أن
+  /// يخرج من حساب ما زال قائماً ويظن إنه انحذف.
+  Future<void> deleteAccount() async {
+    final token = _token;
+    if (token == null) throw AuthException('unauthorized', 'انتهت جلستك، سجّل دخولك من جديد.');
+
+    await _service.deleteAccount(token);
+
+    _token = null;
+    _customer = null;
+    notifyListeners();
+
+    final prefs = await SharedPreferences.getInstance();
+    await _clear(prefs);
+    await PlaceMemoryService().clear();
+    await PersonalMemoryService().clear();
+    for (final spot in SavedSpot.values) {
+      await SessionMemoryService().clearSpot(spot);
+    }
+    await SessionMemoryService().clearTranscript();
   }
 
   Future<void> _refreshProfile() async {

@@ -111,7 +111,7 @@ class MetaChip extends StatelessWidget {
   }
 }
 
-/// وسم علوي بارز (شريحة "ترشيح ريكو"، "عرض"، ...) — خلفية مصبوغة خفيفة مع
+/// وسم علوي بارز (شريحة "ترشيح MIVO"، "عرض"، ...) — خلفية مصبوغة خفيفة مع
 /// أيقونة، أقوى بصرياً من [MetaChip].
 class RicoBadge extends StatelessWidget {
   final String label;
@@ -175,7 +175,7 @@ class RicoSectionLabel extends StatelessWidget {
   }
 }
 
-/// شعار ريكو داخل مربّع مستدير بتدرّج أخضر — العنصر الهوياتي المتكرر (شريط
+/// شعار MIVO داخل مربّع مستدير بتدرّج أخضر — العنصر الهوياتي المتكرر (شريط
 /// العنوان، شاشة الترحيب، صورة المتحدث). النقطة الذهبية جزء من الشعار نفسه.
 class RicoAvatar extends StatelessWidget {
   final double size;

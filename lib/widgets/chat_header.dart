@@ -3,7 +3,7 @@ import '../services/auth_store.dart';
 import '../theme/app_theme.dart';
 import 'rico_surfaces.dart';
 
-/// شريط عنوان شاشة المحادثة — هوية ريكو (الشعار + الاسم + حالة الاتصال)
+/// شريط عنوان شاشة المحادثة — هوية MIVO (الشعار + الاسم + حالة الاتصال)
 /// مع فاصل شعري يتحول إلى ظل خفيف عند تمرير المحادثة، فيبقى الشريط ملتصقاً
 /// بصرياً بالمحتوى بدل أن يطفو فوقه بحدّ قاطع.
 class ChatHeader extends StatelessWidget implements PreferredSizeWidget {
@@ -49,7 +49,7 @@ class ChatHeader extends StatelessWidget implements PreferredSizeWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('ريكو', style: RicoText.title.copyWith(fontSize: 16.5)),
+                    Text('MIVO', style: RicoText.title.copyWith(fontSize: 16.5)),
                     const SizedBox(height: 2),
                     Row(
                       children: [

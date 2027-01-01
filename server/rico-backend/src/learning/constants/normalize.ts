@@ -3,7 +3,7 @@
  *
  * The gap log is only useful if "بدي بويلرجي" and "بدي بويلرجى!!" are one row
  * with count=2 rather than two rows with count=1 — a list where every line
- * says "asked once" tells nobody what to teach Rico next. Arabic makes that
+ * says "asked once" tells nobody what to teach MIVO next. Arabic makes that
  * folding necessary rather than optional: the same word is written with and
  * without hamza, with ة or ه at the end, with ى or ي, with diacritics or
  * without, and every one of those is the same question to the person who

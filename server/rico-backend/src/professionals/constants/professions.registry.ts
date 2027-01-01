@@ -129,23 +129,6 @@ export function professionsByGroup(): ProfessionGroupView[] {
   return professionRegistry.byGroup();
 }
 
-/**
- * كلمات تعني مهنة مختلفة باختلاف السوق.
- *
- * "سمكري" بالأردن والشام = سبّاك، وبالسعودية = سمكري سيارات. والقائمة
- * مكتوبة بالسعودي، فبلا هذا الجدول يوصل طلب «عندي تسريب مي» لمصلّح
- * هياكل سيارات — وهذا مو تقريب غلط، هو مهنة ثانية تماماً.
- *
- * تُفحص قبل أي مطابقة: الكلمة صريحة عند صاحبها، والتشابه ما له رأي هنا.
- */
-const DIALECT_OVERRIDES: Record<string, Record<string, string>> = {
-  jordanian: {
-    سمكري: 'plumber',
-    سمكرجي: 'plumber',
-    مواسرجي: 'plumber',
-  },
-};
-
 /** أقل تشابه نقبله بين ما نطقه العميل واسم مهنة معتمدة.
  *
  * أعلى من عتبة مطابقة الأصناف: أسماء المهن قصيرة ومتقاربة ("دهّان" و"نجّار"
@@ -154,6 +137,17 @@ const DIALECT_OVERRIDES: Record<string, Record<string, string>> = {
  * التطبيع، و"كهربجي"→"كهربائي" تطلع ٠٫٧٣.
  */
 const PROFESSION_MATCH_THRESHOLD = 0.7;
+
+/** أسماء دارجة لمهن موجودة بالقائمة باسم ثاني بعيد عنها بالحروف. هنا لا في
+ * aliases: القائمة الحية تجي من قاعدة البيانات، والبذرة ما تحدّثها. */
+const OTHER_NAMES: Record<string, string> = {
+  دهين: 'painter',
+  بليط: 'tiler',
+  جنايني: 'gardener',
+  جبصين: 'plasterer',
+  'معلم جبصين': 'plasterer',
+  'فني ثلاجات': 'appliance_repair',
+};
 
 /**
  * يحوّل اسم مهنة عربي كما نطقه العميل إلى سلوق معتمد، أو null.
@@ -166,7 +160,7 @@ const PROFESSION_MATCH_THRESHOLD = 0.7;
  *
  * يقبل السلوق الإنجليزي كما هو أيضاً، عشان نموذج يرجّع "painter" ما ينكسر.
  */
-export function resolveProfession(spoken: unknown, dialect?: string): string | null {
+export function resolveProfession(spoken: unknown): string | null {
   if (typeof spoken !== 'string') return null;
   const raw = spoken.trim();
   if (!raw || raw.length > 60) return null;
@@ -177,9 +171,18 @@ export function resolveProfession(spoken: unknown, dialect?: string): string | n
   const normalized = normalizeArabic(raw);
   if (!normalized) return null;
 
-  // كلمة تعني مهنة ثانية بهذا السوق — تحسمها اللهجة لا التشابه.
-  const override = dialect ? DIALECT_OVERRIDES[dialect]?.[normalized] : undefined;
-  if (override && professionRegistry.has(override)) return override;
+  const known = OTHER_NAMES[normalized];
+  if (known && professionRegistry.has(known)) return known;
+
+  // "عامل صرف صحي" shares no word with "فني تسليك مجاري", and in one letter's
+  // reach is "فني صحي", the plumber. Here rather than in the seed's aliases:
+  // the live list comes from the database, which the seed no longer updates.
+  if (/صرف (?:ال)?صحي|نضح|امتصاصيه/u.test(normalized) && professionRegistry.has('drain_cleaning')) return 'drain_cleaning';
+
+  // "فني" is on half the list and says nothing: with it counted, "فني ثلاجات"
+  // was four fifths of "فني سقالات" and a fridge got a scaffolder.
+  const core = (name: string) => normalizeArabic(name).replace(/^(?:فني|معلم|عامل|عمال)\s+(?=\S)/u, '');
+  const closeness = (name: string) => (normalizeArabic(name) === normalized ? 1 : similarity(core(raw), core(name)));
 
   let best: { slug: string; score: number } | null = null;
   for (const entry of professionRegistry.active()) {
@@ -187,9 +190,9 @@ export function resolveProfession(spoken: unknown, dialect?: string): string | n
     // وصارت هنا المصدر الأهم: النموذج يرجّع كلام العميل لا اسم القائمة،
     // فـ«كهربجي» توصل كما هي و«كهربائي» ما تشبهها إلا ٠٫٧٣.
     const score = Math.max(
-      similarity(raw, entry.label),
-      similarity(raw, entry.slug),
-      ...entry.aliases.map((a) => similarity(raw, a)),
+      closeness(entry.label),
+      closeness(entry.slug),
+      ...entry.aliases.map(closeness),
     );
     if (score > (best?.score ?? 0)) best = { slug: entry.slug, score };
   }

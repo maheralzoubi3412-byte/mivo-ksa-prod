@@ -1,3 +1,5 @@
+import { CURRENCY } from '../../currency';
+
 // Session-cookie based — the browser sends the cookie automatically for
 // same-origin requests, no Authorization header needed.
 export function createAuthedFetch(onUnauthorized) {
@@ -36,7 +38,7 @@ export const DEAL_STATUS_LABELS = {
 
 export const DEAL_TYPES = [
   { value: 'percent', label: 'نسبة خصم (٪)' },
-  { value: 'fixed', label: 'خصم بمبلغ ثابت (ر.س)' },
+  { value: 'fixed', label: `خصم بمبلغ ثابت (${CURRENCY})` },
   { value: 'bogo', label: 'اشتري واحصل على الثاني مجاناً' },
   { value: 'free_item', label: 'عنصر مجاني' },
   { value: 'bundle', label: 'عرض باقة' },
@@ -44,7 +46,7 @@ export const DEAL_TYPES = [
 
 export const DISCOUNT_TYPES = [
   { value: 'percentage', label: 'نسبة خصم (٪)' },
-  { value: 'fixed', label: 'سعر ثابت (ر.س)' },
+  { value: 'fixed', label: `سعر ثابت (${CURRENCY})` },
 ];
 
 export const REQUEST_ITEM_TYPE_LABELS = {

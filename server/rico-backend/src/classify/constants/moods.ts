@@ -4,7 +4,7 @@
 // for a mood label costs a handful of output tokens and no extra latency.
 //
 // The mood is a *delivery* instruction, never a search instruction. It
-// changes how many results Rico shows and how long he talks; it never
+// changes how many results MIVO shows and how long he talks; it never
 // changes what he searched for. A misread mood must therefore be able to
 // make the answer terser or wordier and nothing worse than that.
 
@@ -13,7 +13,7 @@ export const MOODS = ['neutral', 'urgent', 'angry', 'hesitant', 'happy'] as cons
 export type Mood = (typeof MOODS)[number];
 
 /** Unknown/absent/invented values all read as 'neutral' — the mood is an
- * optimization, and the neutral path is the behaviour Rico had before it. */
+ * optimization, and the neutral path is the behaviour MIVO had before it. */
 export function validateMood(raw: any): Mood {
   return (MOODS as readonly string[]).includes(raw) ? (raw as Mood) : 'neutral';
 }

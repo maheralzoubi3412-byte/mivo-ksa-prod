@@ -28,6 +28,8 @@ import {
   professionalFileUrl,
 } from './constants/professional-card.constants';
 import { MailerService } from '../mailer/mailer.service';
+import { ModerationService } from '../moderation/moderation.service';
+import { checkUserText, TEXT_REJECTION_MESSAGES } from '../moderation/profanity';
 import { brandFor } from '../common/constants/brands';
 
 // What search hands back to the app: the professional's business card,
@@ -69,6 +71,7 @@ export class ProfessionalsService {
     @InjectModel(ProfessionalRequest.name) private readonly requestModel: Model<ProfessionalRequestDocument>,
     @InjectModel(ProfessionalFile.name) private readonly fileModel: Model<ProfessionalFileDocument>,
     private readonly mailerService: MailerService,
+    private readonly moderationService: ModerationService,
   ) {}
 
   // Nearest-first, and honest in both directions: the customer's `radius`
@@ -79,7 +82,18 @@ export class ProfessionalsService {
   //
   // $geoNear (not $near) because we need the distance itself — to compare
   // against each professional's radius, and to show it on the card.
-  async search(dto: SearchProfessionalsDto): Promise<{ professionals: ProfessionalResult[] }> {
+  /**
+   * [viewer] is whoever is asking, when the app sent a token. It only ever
+   * removes rows: people they have blocked never appear, and neither do
+   * people who blocked them. Signed-out callers see the unfiltered list,
+   * which is the same list as before blocking existed.
+   */
+  async search(
+    dto: SearchProfessionalsDto,
+    viewer?: CustomerDocument | null,
+  ): Promise<{ professionals: ProfessionalResult[] }> {
+    const excluded = await this.moderationService.invisibleIdsFor(viewer?._id as Types.ObjectId | undefined);
+
     const rows = await this.customerModel.aggregate([
       {
         $geoNear: {
@@ -91,7 +105,11 @@ export class ProfessionalsService {
           query: {
             'professional.profession': dto.profession,
             'professional.isAvailable': true,
+            // Cards taken down by moderation are out of search for everyone
+            // until a human clears the report — see ModerationService.
+            'professional.hiddenAt': null,
             isActive: true,
+            ...(excluded.length ? { _id: { $nin: excluded } } : {}),
             // An unverified account can't place a request or log in, so it
             // has no business appearing as someone to call either.
             emailVerified: true,
@@ -148,11 +166,30 @@ export class ProfessionalsService {
       throw new BadRequestException({ error: 'cannot_request_self' });
     }
 
+    const rejection = checkUserText(dto.note);
+    if (rejection) {
+      throw new BadRequestException({ error: rejection, message: TEXT_REJECTION_MESSAGES[rejection] });
+    }
+
     const professional = await this.customerModel.findById(dto.professionalId);
     // Treated as "gone" rather than "unavailable": from the customer's side
     // an inactive account and one that stopped offering the trade are the
     // same thing — a card that is no longer valid.
     if (!professional?.professional || !professional.isActive) {
+      throw new NotFoundException({ error: 'professional_not_found' });
+    }
+
+    // A card hidden by moderation can still be reached by someone holding an
+    // old result, so the takedown is enforced here too — search is where it
+    // disappears, this is where it stops working.
+    if (professional.professional.hiddenAt) {
+      throw new NotFoundException({ error: 'professional_not_found' });
+    }
+
+    // Same answer either way, and deliberately the "gone" one: telling a
+    // blocked person they were blocked invites them to find another way
+    // round it.
+    if (await this.moderationService.eitherBlocks(customer._id as Types.ObjectId, professional._id as Types.ObjectId)) {
       throw new NotFoundException({ error: 'professional_not_found' });
     }
 

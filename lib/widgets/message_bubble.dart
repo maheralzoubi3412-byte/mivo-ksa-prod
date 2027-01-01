@@ -4,6 +4,7 @@ import '../models/request_flow.dart';
 import '../models/place_result.dart';
 import '../models/place_section.dart';
 import '../services/intent_service.dart';
+import '../services/place_reasons.dart';
 import '../theme/app_theme.dart';
 import 'catalog_flow_card.dart';
 import 'order_shop_options_card.dart';
@@ -13,6 +14,8 @@ import 'chat_pill_chip.dart';
 import 'place_result_card.dart';
 import 'professional_flow_card.dart';
 import 'recommended_pick_card.dart';
+import 'diet_notice.dart';
+import 'group_vote.dart';
 import 'rico_surfaces.dart';
 import 'typing_dots.dart';
 import 'understanding_card.dart';
@@ -24,12 +27,12 @@ import 'working_steps_card.dart';
 class MessageBubble extends StatelessWidget {
   final ChatMessage message;
 
-  /// أول رسالة في مجموعة رسائل ريكو المتتالية — تُعرض بصورته وحدها، فلا
+  /// أول رسالة في مجموعة رسائل MIVO المتتالية — تُعرض بصورته وحدها، فلا
   /// تتكرر الأيقونة في كل سطر من ردٍّ واحد مقسّم.
   final bool showAvatar;
 
-  /// يفتح تعديل هذي الرسالة. null لرسائل ريكو (ما تُعدّل) ولرسائل المستخدم
-  /// أثناء انشغال ريكو بردٍّ جارٍ.
+  /// يفتح تعديل هذي الرسالة. null لرسائل MIVO (ما تُعدّل) ولرسائل المستخدم
+  /// أثناء انشغال MIVO بردٍّ جارٍ.
   final VoidCallback? onEdit;
 
   /// هذي هي الرسالة المفتوحة للتعديل الآن — تُعرض باهتة كي يربط المستخدم
@@ -56,7 +59,7 @@ class MessageBubble extends StatelessWidget {
     final isUser = message.sender == MessageSender.user;
     final width = MediaQuery.of(context).size.width;
 
-    // أثناء التحميل مع نية مفهومة، بطاقتا "فهمت طلبك" و"ريكو يشتغل" تحملان
+    // أثناء التحميل مع نية مفهومة، بطاقتا "فهمت طلبك" و"MIVO يشتغل" تحملان
     // كل المعنى — فقاعة نصية إضافية فوقهما تكرار بلا فائدة.
     final skipBubble = message.isLoading && message.understandingIntent != null;
     final hasAttachments = (message.places?.isNotEmpty ?? false) ||
@@ -105,7 +108,7 @@ class MessageBubble extends StatelessWidget {
             ),
 
           // المرفقات تُزاح بمقدار عمود الصورة لتصطفّ مع الفقاعة فوقها.
-          if (hasAttachments || message.actionLabel != null)
+          if (hasAttachments || message.actionLabel != null || message.privateNote != null)
             Padding(
               padding: EdgeInsetsDirectional.only(start: isUser ? 0 : _avatarGutter, top: skipBubble ? 0 : 6),
               child: ConstrainedBox(
@@ -122,6 +125,11 @@ class MessageBubble extends StatelessWidget {
                             : message.understandingIntent!.label,
                       ),
                     ],
+                    if (message.privateNote != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: PersonalNoteBox(text: message.privateNote!),
+                      ),
                     if (message.actionLabel != null && message.onAction != null)
                       Align(
                         alignment: AlignmentDirectional.centerStart,
@@ -148,6 +156,7 @@ class MessageBubble extends StatelessWidget {
                       _PlacesResults(
                         places: message.places!,
                         intent: message.understandingIntent,
+                        pickReason: message.pickReason,
                         onOrder: message.onOrder,
                         onQuickReply: message.onQuickReply,
                       ),
@@ -187,6 +196,10 @@ class MessageBubble extends StatelessWidget {
                       PriceComparisonCard(
                         comparisons: message.priceComparisons!,
                         onOrder: message.onOrderOffer,
+                        baskets: message.priceBaskets ?? const [],
+                        splitSaving: message.splitSaving,
+                        splitShopCount: message.splitShopCount,
+                        onOrderBasket: message.onOrderBasket,
                         busyKey: message.busyShopId,
                       ),
                     if (_hasWebPrices)
@@ -296,7 +309,7 @@ class _Bubble extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
       decoration: BoxDecoration(
-        // فقاعة المستخدم بتدرّج أخضر (هوية العلامة)، وفقاعة ريكو سطح أبيض
+        // فقاعة المستخدم بتدرّج أخضر (هوية العلامة)، وفقاعة MIVO سطح أبيض
         // بحافة شعرية — تبادل واضح بين "كلامي" و"كلامه" بلا ألوان صارخة.
         gradient: isUser
             ? const LinearGradient(
@@ -336,12 +349,14 @@ class _Bubble extends StatelessWidget {
 class _PlacesResults extends StatelessWidget {
   final List<PlaceResult> places;
   final QueryIntent? intent;
+  final String? pickReason;
   final void Function(PlaceResult place)? onOrder;
   final void Function(String suggestion)? onQuickReply;
 
   const _PlacesResults({
     required this.places,
     required this.intent,
+    required this.pickReason,
     required this.onOrder,
     required this.onQuickReply,
   });
@@ -353,20 +368,30 @@ class _PlacesResults extends StatelessWidget {
     final resolvedIntent = intent;
     final resolvedOnOrder = onOrder;
     final resolvedOnQuickReply = onQuickReply;
+    final reasons = standouts(places);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // بطاقة "ترشيح ريكو" وزر تصفّح المنتجات/العروض لا تظهر إلا لنشاط
+        // بطاقة "ترشيح MIVO" وزر تصفّح المنتجات/العروض لا تظهر إلا لنشاط
         // حقيقي من قاعدتنا (source == 'rico') — نتيجة الاحتياط الخارجية لا
         // يقابلها نشاط تجاري فعلي بمنتجات حقيقية لعرضها.
-        if (resolvedIntent != null && resolvedOnOrder != null && first.source == 'rico')
-          RecommendedPickCard(place: first, intent: resolvedIntent, onOrder: () => resolvedOnOrder(first))
+        if (resolvedIntent != null && resolvedOnOrder != null && first.isOurs)
+          RecommendedPickCard(
+            place: first,
+            intent: resolvedIntent,
+            personalReason: pickReason,
+            shown: places,
+            onOrder: () => resolvedOnOrder(first),
+          )
         else
           PlaceResultCard(
             place: first,
             rank: 1,
-            onViewCatalog: first.source == 'rico' && resolvedOnOrder != null ? () => resolvedOnOrder(first) : null,
+            reason: resolvedIntent == null || places.length < 2
+                ? null
+                : pickReason ?? whyFirst(first, resolvedIntent, places),
+            onViewCatalog: first.isOurs && resolvedOnOrder != null ? () => resolvedOnOrder(first) : null,
           ),
         if (rest.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -380,10 +405,16 @@ class _PlacesResults extends StatelessWidget {
               child: PlaceResultCard(
                 place: rest[i],
                 rank: i + 2,
+                reason: reasons[rest[i].osmId],
                 onViewCatalog:
                     rest[i].source == 'rico' && resolvedOnOrder != null ? () => resolvedOnOrder(rest[i]) : null,
               ),
             ),
+        ],
+        if (canVoteOn(resolvedIntent?.slug, places)) ...[
+          const SizedBox(height: 4),
+          GroupVoteBar(places: places),
+          const SizedBox(height: 8),
         ],
         if (resolvedOnQuickReply != null) ...[
           const SizedBox(height: 4),
@@ -444,14 +475,22 @@ class _PlaceSectionsResults extends StatelessWidget {
     final first = section.places.first;
     final rest = section.places.skip(1).toList();
     final resolvedOnOrder = onOrder;
+    final reasons = standouts(section.places);
     return [
-      if (resolvedOnOrder != null && first.source == 'rico')
-        RecommendedPickCard(place: first, intent: section.intent, onOrder: () => resolvedOnOrder(first))
+      if (resolvedOnOrder != null && first.isOurs)
+        RecommendedPickCard(
+          place: first,
+          intent: section.intent,
+          personalReason: section.pickReason,
+          shown: section.places,
+          onOrder: () => resolvedOnOrder(first),
+        )
       else
         PlaceResultCard(
           place: first,
           rank: 1,
-          onViewCatalog: first.source == 'rico' && resolvedOnOrder != null ? () => resolvedOnOrder(first) : null,
+          reason: section.places.length < 2 ? null : section.pickReason ?? whyFirst(first, section.intent, section.places),
+          onViewCatalog: first.isOurs && resolvedOnOrder != null ? () => resolvedOnOrder(first) : null,
         ),
       if (rest.isNotEmpty) ...[
         const SizedBox(height: 10),
@@ -461,6 +500,7 @@ class _PlaceSectionsResults extends StatelessWidget {
             child: PlaceResultCard(
               place: rest[i],
               rank: i + 2,
+              reason: reasons[rest[i].osmId],
               onViewCatalog:
                   rest[i].source == 'rico' && resolvedOnOrder != null ? () => resolvedOnOrder(rest[i]) : null,
             ),
@@ -494,7 +534,13 @@ class _QuickReplyChips extends StatelessWidget {
         ChatPillChip(
           label: 'ورّني غيرها',
           icon: Icons.refresh_rounded,
-          onTap: () => onQuickReply('ورّني خيارات ثانية'),
+          onTap: () => onQuickReply('ورّني غيرها'),
+        ),
+        // الخادم بيقرأ رسالته الأولى من جديد بمعنى تاني، وبيسجّل إنها انفهمت غلط.
+        ChatPillChip(
+          label: 'مو كذا قصدي',
+          icon: Icons.replay_rounded,
+          onTap: () => onQuickReply('مو كذا قصدي'),
         ),
       ],
     );

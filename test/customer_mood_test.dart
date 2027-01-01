@@ -38,7 +38,7 @@ void main() {
       expect(CustomerMood.hesitant.wantsItShort, isFalse);
     });
 
-    // «عادي» لازم يضل سلوك ريكو الأصلي حرفياً: بلا قص للنتائج، وبسطر الجو،
+    // «عادي» لازم يضل سلوك MIVO الأصلي حرفياً: بلا قص للنتائج، وبسطر الجو،
     // وبالحبّات — وإلا كانت الميزة تغيّر تجربة كل من ما انقرأ له مزاج.
     test('العادي والمبسوط: ما يتغيّر عليهم شي', () {
       for (final mood in [CustomerMood.neutral, CustomerMood.happy]) {

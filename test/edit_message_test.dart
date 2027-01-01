@@ -40,12 +40,12 @@ void main() {
       expect(tapped, 1);
     });
 
-    testWidgets('ما يظهر على رد ريكو', (tester) async {
+    testWidgets('ما يظهر على رد MIVO', (tester) async {
       await pumpBubble(tester, ChatMessage(text: 'لقيت لك 👌', sender: MessageSender.bot));
       expect(find.text('تعديل'), findsNothing);
     });
 
-    testWidgets('ما يظهر وريكو مشغول (onEdit فاضي)', (tester) async {
+    testWidgets('ما يظهر وMIVO مشغول (onEdit فاضي)', (tester) async {
       await pumpBubble(tester, ChatMessage(text: 'أقرب مطعم', sender: MessageSender.user));
       expect(find.text('تعديل'), findsNothing);
     });

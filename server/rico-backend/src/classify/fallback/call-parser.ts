@@ -43,14 +43,14 @@ const ASKING = new Set([
 /** Pronouns that point at a shop already in the conversation. */
 const PRONOUNS = new Set(['عليهم', 'عليه', 'عليها', 'فيهم', 'فيه', 'بهم', 'معهم', 'هم', 'رقمهم', 'رقمه', 'رقمها', 'نمرتهم', 'نمرته', 'كلمهم', 'كلمه', 'كلمها']);
 
-/** Ordering in the same message makes it an order — Rico sends that itself. */
+/** Ordering in the same message makes it an order — MIVO sends that itself. */
 const ORDER_WORDS = /(?:^|\s)(?:و?اطلب\S*|و?وصي\S*|و?جهز\S*|و?خذ\s*لي|و?خدلي)(?:\s|$)/u;
 
 /** Generic shop words that, alone, are a kind of shop and not a name. */
-const GENERIC_SHOPS = new Set(['مطعم', 'كافيه', 'كوفي', 'صيدليه', 'محل', 'بقاله', 'سوبرماركت', 'مخبز', 'فرن', 'المطعم', 'الصيدليه', 'المحل', 'البقاله']);
+const GENERIC_SHOPS = new Set(['مطعم', 'كافيه', 'كوفي', 'صيدليه', 'محل', 'بقاله', 'سوبرماركت', 'مخبز', 'فرن', 'المطعم', 'الصيدليه', 'المحل', 'البقاله', 'غاز', 'موزع غاز', 'موزع الغاز', 'محل غاز', 'وكاله غاز', 'الغاز', 'تنك مي', 'صهريج']);
 
 export interface CallContext {
-  /** Shops Rico just listed, in order. */
+  /** Shops MIVO just listed, in order. */
   shown: { position: number; name: string }[];
   /** "الثاني"/"الأخير" in the message, resolved against that list. */
   pointer: number | null;

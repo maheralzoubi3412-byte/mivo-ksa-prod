@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// نظام التصميم الموحّد لـ"ريكو" — هوية سعودية فاتحة ورسمية: أرضية عاجية
+/// نظام التصميم الموحّد لـ"MIVO" — هوية سعودية فاتحة ورسمية: أرضية عاجية
 /// دافئة، الأخضر السعودي (#006C35) لوناً أساسياً، والذهبي لوناً ثانوياً
 /// للتمييز (الترشيحات والعروض والتقييمات).
 ///
@@ -184,7 +184,7 @@ class RicoText {
     color: RicoColors.inkMuted,
   );
 
-  /// وسم صغير عالي الوزن — الشرائط والشِيَع (ترشيح ريكو، عرض...).
+  /// وسم صغير عالي الوزن — الشرائط والشِيَع (ترشيح MIVO، عرض...).
   static const TextStyle overline = TextStyle(
     fontFamily: family,
     fontSize: 11,

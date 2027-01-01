@@ -2,7 +2,7 @@ import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { WebOffersService } from './web-offers.service';
 import { WebDealsDto, WebPricesDto } from './dto/web-offers.dto';
 
-// Offers and prices from the open web, beside the ones shops publish on Rico.
+// Offers and prices from the open web, beside the ones shops publish on MIVO.
 // Called by the app next to /deals and /orders/compare, never instead of
 // them — so a slow or capped web lookup costs only its own section.
 @Controller('web-offers')

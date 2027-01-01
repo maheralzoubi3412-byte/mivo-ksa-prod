@@ -54,6 +54,6 @@ describe('classify eval scoring', () => {
     expect(messages).toContain('أنا زعلان'); // a feeling guessed into a category
     expect(messages).toContain('عطشان'); // a bodily need read as small talk
     expect(CASES.filter((c) => c.expect.length > 1).length).toBeGreaterThan(0); // multi-intent
-    expect(CASES.filter((c) => c.brand === 'tadallal').length).toBeGreaterThan(0); // Jordanian
+    expect(messages).toContain('بدي أقرب مطعم'); // Levantine phrasing, which customers in Saudi write too
   });
 });

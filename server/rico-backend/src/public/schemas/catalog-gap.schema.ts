@@ -5,7 +5,7 @@ export type CatalogGapDocument = HydratedDocument<CatalogGap>;
 
 // One row per item a customer asked a NAMED shop for and that shop doesn't
 // list. Sibling of SearchGap, one level in: SearchGap says "this area wants a
-// bakery and Rico has none", CatalogGap says "your customers keep asking YOU
+// bakery and MIVO has none", CatalogGap says "your customers keep asking YOU
 // for أرز بحليب and it isn't on your menu".
 //
 // Written server-side inside resolveOrder rather than posted by the app: the

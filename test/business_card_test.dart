@@ -25,7 +25,7 @@ void main() {
     skills: ['دهانات داخلية', 'ورق جدران'],
     yearsExperience: 14,
     accent: CardAccent.gold,
-    cvUrl: 'https://app.rico-go.com/professionals/cv/abc',
+    cvUrl: 'https://app.mivoksa.tech/professionals/cv/abc',
     cvFileName: 'السيرة.pdf',
     cvContentType: 'application/pdf',
     distanceMeters: 2300,
@@ -39,7 +39,7 @@ void main() {
     const withPhoto = BusinessCardData(
       name: 'محمد العتيبي',
       professionLabel: 'دهّان',
-      photoUrl: 'https://app.rico-go.com/professionals/file/abc',
+      photoUrl: 'https://app.mivoksa.tech/professionals/file/abc',
     );
 
     await tester.pumpWidget(wrap(const BusinessCard(card: withPhoto, rank: 1)));
@@ -128,8 +128,8 @@ void main() {
     });
 
     final card = professional.toCard(
-      photoUrl: 'https://app.rico-go.com/professionals/file/photo123',
-      cvUrl: 'https://app.rico-go.com/professionals/file/abc',
+      photoUrl: 'https://app.mivoksa.tech/professionals/file/photo123',
+      cvUrl: 'https://app.mivoksa.tech/professionals/file/abc',
     );
 
     expect(card.accent, CardAccent.midnight);
@@ -140,10 +140,16 @@ void main() {
     expect(card.distanceLabel, '2.3 كم');
   });
 
-  // لون أضيف على الخادم بعد إصدار هذي النسخة: البطاقة تظهر بالأخضر بدل ما
-  // تنكسر أو تطلع بلا لون.
+  // لون أضيف على الخادم بعد إصدار هذي النسخة: البطاقة تظهر بالافتراضي بدل
+  // ما تنكسر أو تطلع بلا لون.
   test('لون غير معروف يسقط على الأخضر', () {
     expect(CardAccent.fromSlug('neon'), CardAccent.green);
     expect(CardAccent.fromSlug(null), CardAccent.green);
+  });
+
+  // السلوقات محفوظةٌ في قاعدة الخادم: تغييرها يُتلف كل بطاقةٍ حُفظت بها،
+  // ولهذا تبقى وإن تغيّرت ألوانها وأسماؤها المعروضة.
+  test('سلوقات ألوان البطاقة ما تتغيّر', () {
+    expect(CardAccent.values.map((a) => a.slug).toList(), ['green', 'gold', 'midnight', 'sand']);
   });
 }

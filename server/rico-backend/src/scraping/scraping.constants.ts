@@ -1,7 +1,7 @@
 /// Pulling published offers off retailer sites, through ScraperAPI.
 ///
 /// Read this before changing anything here. Offers collected this way are not
-/// the same kind of fact as the rest of Rico's data, and the constants below
+/// the same kind of fact as the rest of MIVO's data, and the constants below
 /// exist to keep that difference visible rather than to tune throughput:
 ///
 /// - They are never vendor-confirmed. Nobody at the shop agreed to show them,
@@ -32,7 +32,7 @@ export const CREDIT_COST = {
 /// How long a scraped offer may live before it removes itself.
 ///
 /// Short on purpose. A wrong price the user drives across town for is blamed
-/// on Rico, not on the shop, and an offer nobody re-confirmed is a guess after
+/// on MIVO, not on the shop, and an offer nobody re-confirmed is a guess after
 /// a few days. Vendor-entered deals have no such limit — a vendor owns their
 /// own accuracy.
 export const SCRAPED_DEAL_TTL_DAYS = 3;
@@ -45,7 +45,7 @@ export const SCRAPED_SOURCE = 'scraped';
 /// Sent on every request, including the robots.txt fetch. A crawler that will
 /// not say who it is has no business asking a site for anything, and a shop
 /// that wants to block us must be able to name us to do it.
-export const USER_AGENT = 'RicoBot/1.0 (+https://app.rico-go.com/bot)';
+export const USER_AGENT = 'MivoBot/1.0 (+https://app.mivoksa.tech/bot)';
 
 /// Politeness gap between two requests to the same host.
 export const PER_HOST_DELAY_MS = 2000;

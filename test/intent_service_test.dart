@@ -54,6 +54,9 @@ void main() {
         'شكراً': 'شكر',
         'مع السلامة': 'وداع',
         'مين انت': 'تعريف',
+        'مين MIVO؟': 'تعريف',
+        'وش هو تطبيق ميفو': 'تعريف',
+        'مين ريكو': 'تعريف',
         'ساعدني': 'مساعدة',
         'فيه توصيل؟': 'توصيل',
         'وش رقمهم': 'تواصل',
@@ -74,7 +77,7 @@ void main() {
       expect(route('شكرا بس أبي أرخص كافيه'), 'search');
     });
 
-    test('كل رد ينتهي بدعوة لاستخدام ريكو', () {
+    test('كل رد ينتهي بدعوة لاستخدام MIVO', () {
       for (final ask in ['هلا', 'بياناتي', 'كم الساعة', 'فيه توصيل؟', 'مع السلامة']) {
         final reply = IntentService.detectOffTopicReply(ask)!;
         final lastLine = reply.trim().split('\n').last;
@@ -358,7 +361,7 @@ void main() {
       }
 
       final sad = IntentService.detectOffTopicReply('انا زعلان')!;
-      // ثلاثة خيارات كل واحد بسطر، وسطر أخير يدعوه يطلب من ريكو.
+      // ثلاثة خيارات كل واحد بسطر، وسطر أخير يدعوه يطلب من MIVO.
       expect(sad.split('\n').length, greaterThanOrEqualTo(4));
       expect(sad.contains('كافيه'), isTrue);
       expect(sad.trimRight().endsWith('👌'), isTrue);
@@ -376,7 +379,7 @@ void main() {
 
     test('الضيق الشديد لا يُجاب بقائمة كافيهات', () {
       // "مليت من حياتي" تطابق "مليت" في نمط المزاج الغامض، فلولا أسبقية
-      // نمط الضيق لرد عليها ريكو بـ«تبي: 🍔 مطاعم ☕ كافيهات».
+      // نمط الضيق لرد عليها MIVO بـ«تبي: 🍔 مطاعم ☕ كافيهات».
       for (final text in ['مليت من حياتي', 'تعبت من حياتي', 'أبي أموت']) {
         final reply = IntentService.detectOffTopicReply(text)!;
         expect(reply.contains('دكتور'), isTrue, reason: text);
@@ -440,4 +443,17 @@ void main() {
     });
   });
 
+  // بلا خادم: «أقرب سوبر ماركت وتشوف وين أرخص سعر» طلبان، والتاني بيورث
+  // نوع المحل من الأول.
+  group('أكثر من طلب برسالة وحدة بلا خادم', () {
+    test('جزء فيه رتبة بلا محل هو نفس المحل بالرتبة الجديدة', () {
+      final intents = IntentService.parseMulti('بدي تشوفلي اقرب سوبر ماركت وتشوف وين ارخص سعر بالآقرب علي');
+      expect(intents.map((i) => '${i.slug}:${i.rank.name}').toList(), ['supermarket:nearest', 'supermarket:cheapest']);
+    });
+
+    test('جزء بلا رتبة ولا محل ما بيخترع طلباً', () {
+      final intents = IntentService.parseMulti('اقرب صيدلية وشكراً');
+      expect(intents.map((i) => '${i.slug}:${i.rank.name}').toList(), ['pharmacy:nearest']);
+    });
+  });
 }

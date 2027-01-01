@@ -7,7 +7,7 @@ void main() {
     test('الافتراضي هو نسخة السعودية على خادمها', () {
       // بلا رايات بناء: النسخة السعودية، وهي ما يبنيه أي أحد بلا نية أخرى.
       expect(Brand.slug, 'rico');
-      expect(Brand.apiBaseUrl, 'https://app.rico-go.com');
+      expect(Brand.apiBaseUrl, 'https://app.mivoksa.tech');
     });
 
     test('العنوان جذر مطلق بلا خط مائل في النهاية', () {
@@ -28,7 +28,7 @@ void main() {
 
   group('عملة السوق', () {
     test('الافتراضي بالريال السعودي', () {
-      // كل نسخة ريكو مثبّتة عند الناس تبني بلا رايات، فلا يجوز أن تتغيّر
+      // كل نسخة MIVO مثبّتة عند الناس تبني بلا رايات، فلا يجوز أن تتغيّر
       // عملتها تحت أيديهم.
       expect(Brand.currency, 'ر.س');
       expect(priceLabel(12), '12 ر.س');
@@ -44,8 +44,6 @@ void main() {
     });
 
     test('كل سعر يُلحق بعملة السوق الحالي، لا بثابت مكتوب', () {
-      // هذا التوكيد يصحّ تحت أي راية بناء، فهو يغطّي النسخة الأردنية أيضاً:
-      // لو عاد أحدٌ يكتب «ر.س» داخل priceLabel، يسقط هنا في بناء «تدلل».
       expect(priceLabel(12), endsWith(Brand.currency));
       expect(priceLabel(12), '${money(12)} ${Brand.currency}');
       expect(Brand.currency, isNotEmpty);

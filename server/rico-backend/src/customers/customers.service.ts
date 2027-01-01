@@ -19,6 +19,7 @@ import { generateOtpCode, generateToken, hashPassword, hashToken, verifyPassword
 import { professionLabel } from '../professionals/constants/professions.registry';
 import { DEFAULT_CARD_ACCENT, MAX_SKILLS } from '../professionals/constants/professional-card.constants';
 import { UpdateCustomerProfileDto } from './dto/update-profile.dto';
+import { checkUserText, TEXT_REJECTION_MESSAGES } from '../moderation/profanity';
 
 export const OTP_TTL_MINUTES = 10;
 const OTP_TTL_MS = OTP_TTL_MINUTES * 60 * 1000;
@@ -248,6 +249,23 @@ export class CustomersService {
   }
 
   async updateProfile(customer: CustomerDocument, updates: UpdateCustomerProfileDto) {
+    // Everything on a business card is published to strangers, so it is
+    // checked before it is stored rather than after it is reported — App
+    // Store guideline 1.2's "filter objectionable content" half. The phone
+    // field is exempt from the contact-details rule for the obvious reason.
+    const published: (string | null | undefined)[] = [
+      updates.name,
+      updates.professional?.headline,
+      updates.professional?.bio,
+      ...(updates.professional?.skills ?? []),
+    ];
+    for (const text of published) {
+      const rejection = checkUserText(text);
+      if (rejection) {
+        throw new BadRequestException({ error: rejection, message: TEXT_REJECTION_MESSAGES[rejection] });
+      }
+    }
+
     if (updates.name !== undefined) customer.name = updates.name.trim();
     if (updates.phone !== undefined) customer.phone = updates.phone.trim();
 
@@ -266,6 +284,9 @@ export class CustomersService {
         skills: cleanSkills(next.skills),
         yearsExperience: next.yearsExperience ?? null,
         cardAccent: next.cardAccent ?? current?.cardAccent ?? DEFAULT_CARD_ACCENT,
+        // Carried over for the same reason the files are, and one more: a
+        // takedown that an edit could clear would not be a takedown.
+        hiddenAt: current?.hiddenAt ?? null,
         // Carried over, never sent in this body: the photo and the CV are
         // files with their own endpoints, so saving an edited card must not
         // detach them.

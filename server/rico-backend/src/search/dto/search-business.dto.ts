@@ -1,5 +1,5 @@
-import { Type } from 'class-transformer';
-import { IsIn, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsBoolean, IsIn, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class SearchBusinessDto {
   @Type(() => Number)
@@ -61,4 +61,38 @@ export class SearchBusinessDto {
   @Min(1)
   @Max(50)
   limit?: number = 8;
+
+  // Conditions, on top of whatever `rank` orders by: "مطعم مندي رخيص وفاتح
+  // هلأ وتقييمه منيح" is one order and two conditions.
+
+  @IsOptional()
+  // From `obj`: by the time `value` gets here the pipe's implicit conversion
+  // has made the string "false" true.
+  @Transform(({ obj }) => obj.openNow === true || obj.openNow === 'true')
+  @IsBoolean()
+  openNow?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(5)
+  minRating?: number;
+
+  /// Riyals, for the dish they named or a typical item on the menu.
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.1)
+  @Max(100000)
+  maxPrice?: number;
+
+  /// Metres they won't go beyond ("ما بدي أبعد من ٢ كيلو"). Also turns off
+  /// the automatic widening.
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(100)
+  @Max(50000)
+  maxDistance?: number;
 }

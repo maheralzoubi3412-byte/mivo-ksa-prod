@@ -3,6 +3,7 @@ import '../models/place_result.dart';
 import '../services/favorites_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/place_result_card.dart';
+import 'memory_screen.dart';
 
 class FavoritesScreen extends StatefulWidget {
   const FavoritesScreen({super.key});
@@ -34,6 +35,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       backgroundColor: RicoColors.canvas,
       appBar: AppBar(
         title: const Text('المفضّلة'),
+        actions: [
+          IconButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MemoryScreen())),
+            icon: const Icon(Icons.psychology_alt_rounded),
+            tooltip: 'ذاكرتي',
+          ),
+        ],
         shape: const Border(bottom: BorderSide(color: RicoColors.hairline)),
       ),
       body: favorites == null

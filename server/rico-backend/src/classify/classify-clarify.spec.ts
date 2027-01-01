@@ -39,13 +39,11 @@ describe('classify: a message with no usable intent', () => {
     expect((await service.classify({ message: 'x' } as any)).reply).toBe('وش تقصد بالضبط؟');
   });
 
-  it('clarifies in the asking brand dialect', async () => {
+  it('clarifies in Saudi', async () => {
     const body = JSON.stringify({ offTopic: false, reply: null, intents: [] });
-    const saudi = await serviceReplying(body).classify({ message: 'x', brand: 'rico' } as any);
-    const jordanian = await serviceReplying(body).classify({ message: 'x', brand: 'tadallal' } as any);
+    const result = await serviceReplying(body).classify({ message: 'x', brand: 'rico' } as any);
 
-    expect(saudi.reply).toContain('وش تبي');
-    expect(jordanian.reply).toContain('شو بدك');
+    expect(result.reply).toContain('وش تبي');
   });
 
   it('still returns valid intents untouched', async () => {
@@ -67,10 +65,10 @@ describe('classify: a message with no usable intent', () => {
       record: async (entry: any) => void recorded.push(entry),
     });
 
-    await service.classify({ message: 'بدي حدا يصلّح لي البويلر', brand: 'tadallal' } as any);
+    await service.classify({ message: 'بدي حدا يصلّح لي البويلر', brand: 'rico' } as any);
 
     expect(recorded).toHaveLength(1);
-    expect(recorded[0]).toMatchObject({ message: 'بدي حدا يصلّح لي البويلر', brand: 'tadallal', dialect: 'jordanian' });
+    expect(recorded[0]).toMatchObject({ message: 'بدي حدا يصلّح لي البويلر', brand: 'rico', dialect: 'saudi' });
     expect(recorded[0].ricoReply).toBeTruthy();
   });
 
@@ -85,7 +83,7 @@ describe('classify: a message with no usable intent', () => {
       { record: async (entry: any) => void recorded.push(entry) },
     );
 
-    await service.classify({ message: 'هلا كيفك', brand: 'tadallal' } as any);
+    await service.classify({ message: 'هلا كيفك', brand: 'rico' } as any);
     expect(recorded).toEqual([]);
   });
 
@@ -99,10 +97,10 @@ describe('classify: a message with no usable intent', () => {
       { record: async (entry: any) => void recorded.push(entry) },
     );
 
-    await service.classify({ message: 'بدي إشي للزلمة اللي بيجي ع البيت', brand: 'tadallal' } as any);
+    await service.classify({ message: 'بدي إشي للزلمة اللي بيجي ع البيت', brand: 'rico' } as any);
 
     expect(recorded).toHaveLength(1);
-    expect(recorded[0]).toMatchObject({ message: 'بدي إشي للزلمة اللي بيجي ع البيت', dialect: 'jordanian' });
+    expect(recorded[0]).toMatchObject({ message: 'بدي إشي للزلمة اللي بيجي ع البيت', dialect: 'saudi' });
     expect(recorded[0].ricoReply).toBe('ما ضبطت معي هاي 😅');
   });
 
@@ -114,7 +112,7 @@ describe('classify: a message with no usable intent', () => {
       record: async (entry: any) => void recorded.push(entry),
     });
 
-    await service.classify({ message: 'مرحبا', brand: 'tadallal' } as any);
+    await service.classify({ message: 'مرحبا', brand: 'rico' } as any);
     expect(recorded).toEqual([]);
   });
 

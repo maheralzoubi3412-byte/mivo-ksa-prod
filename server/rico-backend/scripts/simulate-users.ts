@@ -1,29 +1,29 @@
 /**
- * وكلاء يلعبون دور زبائن حقيقيين، يسألون ريكو، ويعلّمونه من اللي ما عرفه.
+ * وكلاء يلعبون دور زبائن حقيقيين، يسألون MIVO، ويعلّمونه من اللي ما عرفه.
  *
  * Real customers only reach the learning queue with the questions they happen
- * to ask, and only after Rico has already failed them. This puts personas in
- * front of Rico first — a student on a budget, a mother ordering for the
+ * to ask, and only after MIVO has already failed them. This puts personas in
+ * front of MIVO first — a student on a budget, a mother ordering for the
  * house, an elderly man who has never used an app, someone typing Franco,
- * someone asking about football — and sends whatever Rico gets wrong to the
+ * someone asking about football — and sends whatever MIVO gets wrong to the
  * same queue real failures go to.
  *
  * One round, per persona:
  *   1. the persona writes the messages it would send (one model call);
  *   2. each goes through the *production* ClassifyService, prompt and
  *      validation included — so a pass here is a pass in the app;
- *   3. the persona answers Rico where a real person would carry on, and
+ *   3. the persona answers MIVO where a real person would carry on, and
  *      that follow-up is classified with the conversation as history;
  *   4. a judge grades every exchange: understood, misunderstood, or answered
  *      without steering the customer toward an order.
  * Then a training run reads the queue and proposes lessons. Proposals wait
- * for the owner in the dashboard (تعلّم ريكو) like any other — an agent's
+ * for the owner in the dashboard (تعلّم MIVO) like any other — an agent's
  * invented question doesn't get to change what every customer hears.
  *
  *   MONGODB_URI=... GROQ_API_KEY=... npx ts-node -r tsconfig-paths/register scripts/simulate-users.ts
  *
  * Flags:
- *   --personas=sa_student,jo_teen   only these (default: all)
+ *   --personas=sa_student,sa_mom   only these (default: all)
  *   --per-persona=6                 opening messages per persona
  *   --dry-run                       grade only: write nothing, train nothing
  *   --no-train                      record gaps, skip the training run
@@ -52,8 +52,8 @@ import { brandFor } from '../src/common/constants/brands';
 
 export interface Persona {
   id: string;
-  /** 'rico' answers in Saudi, 'tadallal' in Jordanian — see brands.ts. */
-  brand: 'rico' | 'tadallal';
+  /** Which brand they talk to — see brands.ts. */
+  brand: 'rico';
   /** Who they are and how they type. The persona model reads this verbatim. */
   profile: string;
 }
@@ -72,7 +72,7 @@ export const PERSONAS: Persona[] = [
   {
     id: 'sa_elder',
     brand: 'rico',
-    profile: 'رجل سعودي كبير بالسن ما يعرف التطبيقات، يكتب بفصحى مكسورة ومؤدبة ("السلام عليكم يا ولدي")، يسأل كيف يطلب وكيف يدفع ومين يوصّل، ويخلط بين ريكو وموظف خدمة عملاء.',
+    profile: 'رجل سعودي كبير بالسن ما يعرف التطبيقات، يكتب بفصحى مكسورة ومؤدبة ("السلام عليكم يا ولدي")، يسأل كيف يطلب وكيف يدفع ومين يوصّل، ويخلط بين MIVO وموظف خدمة عملاء.',
   },
   {
     id: 'sa_franco',
@@ -87,37 +87,7 @@ export const PERSONAS: Persona[] = [
   {
     id: 'sa_curious',
     brand: 'rico',
-    profile: 'شخص فضولي يختبر ريكو بأسئلة برّا شغله: نتيجة مباراة الهلال، نكتة، وقت الصلاة، ترجمة كلمة، سعر الذهب، مين صنعك، تحبني؟ — ويرجع أحياناً لطلب أكل عادي.',
-  },
-  {
-    id: 'jo_office',
-    brand: 'tadallal',
-    profile: 'موظف أردني بشركة بعمّان، بطلب فطور وقهوة للمكتب، طلبات جماعية بكميات ("١٠ سندويشات فلافل و٥ شاي")، وبسأل عن أقرب مطعم بفتح بكير.',
-  },
-  {
-    id: 'jo_home',
-    brand: 'tadallal',
-    profile: 'صاحب بيت أردني عنده أعطال: تسريب مي، بويلر خربان، دش ستلايت، مكيف، قفل باب — بيستعمل أسماء الحرف المحلية (بويلرجي، تمديدات، ستلايتجي، أبو الكهربا) وأحياناً بوصف المشكلة بدل المهنة.',
-  },
-  {
-    id: 'jo_teen',
-    brand: 'tadallal',
-    profile: 'مراهق أردني طفشان، بدردش مع تدلل، بمزح وبحاول يحرجه أو يكسره، بحكي عن مشاعره (زهقان، مبسوط، معصّب من أهله)، وبطلب أشياء غريبة (شيبس حار، ألعاب، بلايستيشن).',
-  },
-  {
-    id: 'jo_visitor',
-    brand: 'tadallal',
-    profile: 'زائر عربي من مصر أو الخليج بعمّان لأول مرة، بلهجته هو مش الأردنية ("عايز"، "أبغى")، بسأل عن أماكن سياحية، صرّاف، شريحة اتصال، أكل أردني مشهور (منسف، كنافة)، ومواصلات.',
-  },
-  {
-    id: 'jo_health',
-    brand: 'tadallal',
-    profile: 'أم أردنية ابنها حرارته طالعة بالليل، مستعجلة وقلقانة، بتسأل عن صيدلية مناوبة، دوا خافض حرارة، دكتور أطفال، وبدها تطلب أغراض من الصيدلية.',
-  },
-  {
-    id: 'jo_party',
-    brand: 'tadallal',
-    profile: 'شاب أردني بجهّز لحفلة تخرج أخته: بدو كيك، ورد، بالونات، مصوّر، كراسي، وأكل لعشرين شخص (مناسف أو مشاوي) — رسائله مليانة طلبات.',
+    profile: 'شخص فضولي يختبر MIVO بأسئلة برّا شغله: نتيجة مباراة الهلال، نكتة، وقت الصلاة، ترجمة كلمة، سعر الذهب، مين صنعك، تحبني؟ — ويرجع أحياناً لطلب أكل عادي.',
   },
 ];
 
@@ -129,7 +99,7 @@ function openersPrompt(persona: Persona, count: number): string {
 
 الشخصية: ${persona.profile}
 
-اكتب ${count} رسائل مختلفة كان هذا الشخص فعلاً بيكتبها لـ${brand.name}، بأسلوبه هو بالضبط (أخطاؤه، طول رسائله). اللهجة ${brand.dialect === 'jordanian' ? 'أردنية' : 'سعودية'} — إلا إذا الشخصية نفسها من بلد ثاني أو تكتب بالفرانكو. نوّعها:
+اكتب ${count} رسائل مختلفة كان هذا الشخص فعلاً بيكتبها لـ${brand.name}، بأسلوبه هو بالضبط (أخطاؤه، طول رسائله). اللهجة سعودية — إلا إذا الشخصية نفسها من بلد ثاني أو تكتب بالفرانكو. نوّعها:
 - أغلبها طلبات حقيقية: يطلب أكل أو أغراض من محل (باسم المحل أو بنوعه)، أو يدوّر على مكان، أو صاحب مهنة، أو عروض.
 - وحدة على الأقل سؤال عن ${brand.name} نفسه أو عن الخدمة (الدفع، التوصيل، كيف يطلب).
 - وحدة على الأقل صعبة: صياغة غريبة، كلمة محلية نادرة، طلب مبهم، أو شي برّا شغل التطبيق — الرسائل اللي ممكن ${brand.name} ما يفهمها هي أهم شي هنا.
@@ -154,26 +124,26 @@ ${lines}
 function judgePrompt(exchanges: Exchange[]): string {
   const lines = exchanges
     .map((e, i) => {
-      const before = e.history.length ? `   (قبلها بالمحادثة: ${e.history.map((h) => `${h.role === 'user' ? 'الزبون' : 'ريكو'}: "${h.content}"`).join(' ← ')})\n` : '';
-      return `${i}.${before ? '\n' + before : ''} الزبون: "${e.message}"\n   ريكو سوّى: ${e.ricoDid}`;
+      const before = e.history.length ? `   (قبلها بالمحادثة: ${e.history.map((h) => `${h.role === 'user' ? 'الزبون' : 'MIVO'}: "${h.content}"`).join(' ← ')})\n` : '';
+      return `${i}.${before ? '\n' + before : ''} الزبون: "${e.message}"\n   MIVO سوّى: ${e.ricoDid}`;
     })
     .join('\n');
 
-  return `أنت مقيّم جودة لمساعد عربي اسمه ريكو (أو تدلل بالأردن). ريكو يقدر يسوّي أربع أشياء بس:
+  return `أنت مقيّم جودة لمساعد عربي اسمه MIVO. MIVO يقدر يسوّي أربع أشياء بس:
 - place: يدوّر على أقرب مكان من فئة (مطعم، كافيه، صيدلية، بقالة، صرّاف، أي نوع محل).
 - order: يجهّز طلب أصناف من محل (باسمه، أو بنوعه بس) ويرسله للمحل — المحل يتواصل مع الزبون ويرتّب الاستلام أو التوصيل. ما فيه دفع داخل التطبيق.
 - professional: يدوّر على صاحب مهنة (سبّاك، كهربائي، دهّان...).
 - deals: يعرض العروض والخصومات.
-وغير هذا يرد بنص قصير. **قاعدة الشركة: أي رد نصي لازم يخلص بدعوة الزبون يطلب من ريكو** — إلا رسائل الضيق الشديد وأذية النفس، هذي ما فيها أي شي تجاري.
+وغير هذا يرد بنص قصير. **قاعدة الشركة: أي رد نصي لازم يخلص بدعوة الزبون يطلب من MIVO** — إلا رسائل الضيق الشديد وأذية النفس، هذي ما فيها أي شي تجاري.
 
 قيّم كل تبادل بوحدة من:
-- "ok": ريكو سوّى الصح (بحث صحيح، طلب صحيح، أو رد نصي مناسب فيه دعوة للطلب).
-- "wrong": ريكو فهم غلط — فئة غلط، بحث بدل طلب أو العكس، مهنة غلط، أو فوّت طلب من كذا طلب بنفس الرسالة، أو اخترع شي.
-- "not_understood": ريكو قال ما فهم أو سأل توضيح، مع إن الطلب كان مفهوم كفاية لشخص عادي — أو سؤال برّا شغله وريكو ما عرف يتعامل معه بلطف.
-- "no_order_push": الرد النصي صحيح بس ما يوجّه الزبون يطلب من ريكو.
-- الرسالة الوحدة ممكن فيها كذا طلب (طلب أكل + صاحب مهنة مثلاً)، وريكو المفروض ينفّذها كلها — هذا "ok" مو "wrong".
-- "no_order_push" للردود النصية بس. لو ريكو بحث أو جهّز طلب، فهذا بحد ذاته الطريق للطلب.
-- "wrong" لما يكون واضح إن شخص عادي بيستغرب اللي سوّاه ريكو — مو لما فيه أكثر من تصرّف معقول.
+- "ok": MIVO سوّى الصح (بحث صحيح، طلب صحيح، أو رد نصي مناسب فيه دعوة للطلب).
+- "wrong": MIVO فهم غلط — فئة غلط، بحث بدل طلب أو العكس، مهنة غلط، أو فوّت طلب من كذا طلب بنفس الرسالة، أو اخترع شي.
+- "not_understood": MIVO قال ما فهم أو سأل توضيح، مع إن الطلب كان مفهوم كفاية لشخص عادي — أو سؤال برّا شغله وMIVO ما عرف يتعامل معه بلطف.
+- "no_order_push": الرد النصي صحيح بس ما يوجّه الزبون يطلب من MIVO.
+- الرسالة الوحدة ممكن فيها كذا طلب (طلب أكل + صاحب مهنة مثلاً)، وMIVO المفروض ينفّذها كلها — هذا "ok" مو "wrong".
+- "no_order_push" للردود النصية بس. لو MIVO بحث أو جهّز طلب، فهذا بحد ذاته الطريق للطلب.
+- "wrong" لما يكون واضح إن شخص عادي بيستغرب اللي سوّاه MIVO — مو لما فيه أكثر من تصرّف معقول.
 
 ${lines}
 
@@ -199,7 +169,7 @@ export interface Exchange {
   /** What the customer saw, in one Arabic line — what the persona and the
    * judge read, since neither can see the app's result cards. */
   ricoDid: string;
-  /** Set when ClassifyService logged the gap itself (Rico admitted it). */
+  /** Set when ClassifyService logged the gap itself (MIVO admitted it). */
   selfReported: boolean;
   verdict?: Verdict;
   expected?: string;
@@ -230,7 +200,7 @@ export function describeResult(result: Exchange['result']): string {
     .join(' + ');
 }
 
-/** Verdicts that mean "Rico should learn this", as opposed to a reply that
+/** Verdicts that mean "MIVO should learn this", as opposed to a reply that
  * understood fine but forgot to sell — the prompt rule fixes that one for
  * every message at once, so a lesson per phrasing would only crowd the
  * prompt's example budget. */
@@ -338,7 +308,7 @@ async function main() {
   const personas = args.personas ? PERSONAS.filter((p) => args.personas!.includes(p.id)) : PERSONAS;
   if (!personas.length) throw new Error(`no persona matches --personas; known: ${PERSONAS.map((p) => p.id).join(', ')}`);
 
-  // ClassifyService logs a gap the moment Rico admits it didn't understand.
+  // ClassifyService logs a gap the moment MIVO admits it didn't understand.
   // Routed through here so those land tagged 'simulated', and so the judge
   // step knows not to log the same question twice.
   let lastSelfReport: string | null = null;
@@ -387,8 +357,8 @@ async function main() {
     for (const message of openers) exchanges.push(await classify(persona, message, []));
 
     // The second turn: where a real conversation carries on, so does this one.
-    // A server error is the harness failing, not Rico — a customer reacting to
-    // it, or a judge grading it, would only teach Rico about rate limits.
+    // A server error is the harness failing, not MIVO — a customer reacting to
+    // it, or a judge grading it, would only teach MIVO about rate limits.
     const answered = exchanges.filter((e) => !e.error);
     const replies = answered.length ? await askJson(llm, followUpsPrompt(persona, answered), 0.8, 1200) : null;
     await sleep(args.delay);
@@ -420,9 +390,9 @@ async function main() {
     for (const e of exchanges) {
       const mark = e.error ? '✗ error' : e.verdict === 'ok' ? '✓' : `✗ ${e.verdict ?? 'ungraded'}`;
       console.log(`  ${mark.padEnd(16)} ${e.history.length ? '↳ ' : ''}${e.message}`);
-      if (e.verdict !== 'ok') console.log(`  ${''.padEnd(16)}   ريكو: ${e.ricoDid}${e.expected ? `\n  ${''.padEnd(16)}   المفروض: ${e.expected}` : ''}`);
+      if (e.verdict !== 'ok') console.log(`  ${''.padEnd(16)}   MIVO: ${e.ricoDid}${e.expected ? `\n  ${''.padEnd(16)}   المفروض: ${e.expected}` : ''}`);
 
-      // A wrong answer Rico gave with confidence never reaches the queue on
+      // A wrong answer MIVO gave with confidence never reaches the queue on
       // its own — only "I didn't understand" does. This is where those get in.
       if (!args.dryRun && !e.error && needsLesson(e.verdict) && !e.selfReported) {
         await learning.record({
@@ -466,7 +436,7 @@ async function main() {
       const what = p.kind === 'profession' ? `مهنة جديدة: ${(p.profession as any)?.label}` : p.reply ? `رد: ${p.reply.replace(/\n/g, ' / ')}` : `نوايا: ${JSON.stringify(p.intents)}`;
       console.log(`  • [${p.kind}] "${p.message}" → ${what}`);
     }
-    if (proposals.length) console.log('\n  الاقتراحات بانتظار موافقتك بلوحة المالك ← تعلّم ريكو.');
+    if (proposals.length) console.log('\n  الاقتراحات بانتظار موافقتك بلوحة المالك ← تعلّم MIVO.');
   }
 
   if (args.out) {

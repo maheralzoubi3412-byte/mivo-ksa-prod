@@ -9,8 +9,8 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  // Render (and most PaaS) sit behind one reverse-proxy hop — needed so
-  // req.ip / rate-limiting see the real client IP, not the proxy's.
+  // One reverse-proxy hop, Render's — needed so req.ip / rate-limiting see the
+  // real client IP, not the proxy's.
   app.getHttpAdapter().getInstance().set('trust proxy', 1);
 
   const mongoUri = process.env.MONGODB_URI;

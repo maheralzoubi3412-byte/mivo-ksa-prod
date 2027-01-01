@@ -4,7 +4,7 @@ import { HydratedDocument } from 'mongoose';
 export type SearchGapDocument = HydratedDocument<SearchGap>;
 
 // One row per zero-result category search in the Flutter app — surfaces
-// where Rico has demand but no matching business yet (recruitment signal),
+// where MIVO has demand but no matching business yet (recruitment signal),
 // distinct from VendorImpression which tracks demand for businesses we
 // DO have.
 @Schema({ timestamps: { createdAt: true, updatedAt: false } })

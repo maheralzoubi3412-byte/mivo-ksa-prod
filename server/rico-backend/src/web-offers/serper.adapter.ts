@@ -1,4 +1,4 @@
-// Google results through Serper (serper.dev) — the one place Rico reads the
+// Google results through Serper (serper.dev) — the one place MIVO reads the
 // open web for offers and prices. Two endpoints: /search for "what offers are
 // on" (pages, flyers, announcements) and /shopping for "how much is X" (Google
 // Shopping rows with a price on each).

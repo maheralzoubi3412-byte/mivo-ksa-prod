@@ -27,7 +27,7 @@ interface CacheEntry {
   expiresAt: number;
 }
 
-/// Current conditions where the user is, for the two things Rico does with
+/// Current conditions where the user is, for the two things MIVO does with
 /// them: mentioning the weather when it's worth mentioning, and preferring
 /// deals that suit it.
 @Injectable()
@@ -68,7 +68,13 @@ export class WeatherService {
         return null;
       }
 
-      const data = await response.json();
+      // response.json() is typed `unknown`, so the shape is named here. Every
+      // field stays `unknown`: what OpenWeather actually sent is settled by
+      // the typeof checks below, not by this annotation.
+      const data = (await response.json()) as {
+        main?: { temp?: unknown };
+        weather?: { main?: unknown }[];
+      };
       const tempC = data?.main?.temp;
       const condition = data?.weather?.[0]?.main;
       if (typeof tempC !== 'number' || typeof condition !== 'string') return null;

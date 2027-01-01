@@ -6,7 +6,7 @@ export type CustomerRequestDocument = HydratedDocument<CustomerRequest>;
 export const REQUEST_ITEM_TYPES = ['product', 'deal'] as const;
 export type RequestItemType = (typeof REQUEST_ITEM_TYPES)[number];
 
-// Where the shop is with an order. Rico neither delivers nor charges, so these
+// Where the shop is with an order. MIVO neither delivers nor charges, so these
 // are the shop's own steps, the same for a pharmacy as for a bakery: it saw
 // the order, it's ready for pickup or on its way, and it's done or called off.
 export const REQUEST_STAGES = ['new', 'confirmed', 'ready', 'completed', 'cancelled'] as const;
@@ -58,7 +58,7 @@ export class RequestItem {
 export const RequestItemSchema = SchemaFactory.createForClass(RequestItem);
 
 // A customer's chat-originated basket of products/deals at a single business —
-// a lightweight lead, not a payment/delivery order (Rico has neither). Named
+// a lightweight lead, not a payment/delivery order (MIVO has neither). Named
 // CustomerRequest, not Request, to avoid clashing with express.Request already
 // imported throughout the controllers.
 @Schema({ timestamps: true })
@@ -121,6 +121,11 @@ export class CustomerRequest {
   @Prop({ type: String, default: null, maxlength: 300 })
   vendorNote: string | null;
 
+  // What the customer told the shop with the order — an allergy, "no onions".
+  // Can be health information, so account deletion scrubs it with the name.
+  @Prop({ type: String, default: null, maxlength: 300 })
+  customerNote: string | null;
+
   // Who ended a cancelled order: the shop, the customer changing their mind,
   // or nobody answering in time (RequestsService.expireUnanswered). The
   // customer is told something different in each case — "the shop declined"
@@ -136,7 +141,7 @@ export class CustomerRequest {
   clientRef: string | null;
 
   // The customer's verdict once they had the order: 1–5 stars and an
-  // optional word. Rolled up onto the business (ricoRatingAvg) so Rico's own
+  // optional word. Rolled up onto the business (ricoRatingAvg) so MIVO's own
   // partners can rank on "best rated" without a Google rating.
   @Prop({
     type: { stars: { type: Number, min: 1, max: 5 }, comment: { type: String, maxlength: 300 }, ratedAt: Date },

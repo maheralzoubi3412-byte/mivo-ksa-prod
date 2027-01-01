@@ -32,7 +32,7 @@ export default function BusinessDirectory() {
         <div className="row">
           <h1>الأنشطة التجارية ({total})</h1>
         </div>
-        <p className="subtitle">كل الأنشطة المسجّلة في ريكو حالياً.</p>
+        <p className="subtitle">كل الأنشطة المسجّلة في MIVO حالياً.</p>
 
         <label htmlFor="categoryFilter">تصفية حسب الفئة</label>
         <select id="categoryFilter" value={category} onChange={(e) => setCategory(e.target.value)}>

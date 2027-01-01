@@ -5,6 +5,7 @@ import { ProfessionalRequest, ProfessionalRequestDocument, ProfessionalRequestSc
 import { ProfessionalFile, ProfessionalFileDocument, ProfessionalFileSchema } from './schemas/professional-file.schema';
 import { Customer, CustomerDocument, CustomerSchema } from '../customers/schemas/customer.schema';
 import { MailerService } from '../mailer/mailer.service';
+import { ModerationService } from '../moderation/moderation.service';
 
 // Against a real (in-memory) Mongo, because the rule that matters here is a
 // $geoNear aggregation plus a $expr comparison against a per-document field —
@@ -95,7 +96,15 @@ describe('ProfessionalsService', () => {
         sentEmails.push({ to, customerPhone });
       }),
     } as unknown as MailerService;
-    service = new ProfessionalsService(customerModel, requestModel, fileModel, mailer);
+    // Nobody in these tests has blocked anybody, so the real block lookups
+    // would all return empty — a stub says that in one line and keeps this
+    // spec about search and leads rather than about moderation, which has
+    // its own.
+    const moderation = {
+      invisibleIdsFor: jest.fn(async () => []),
+      eitherBlocks: jest.fn(async () => false),
+    } as unknown as ModerationService;
+    service = new ProfessionalsService(customerModel, requestModel, fileModel, mailer, moderation);
   });
 
   describe('search', () => {

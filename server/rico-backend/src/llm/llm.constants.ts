@@ -7,13 +7,13 @@
 /// existed, so deploying this changes nothing until LLM_PROVIDER is set. A
 /// provider swap is a config change, not a release.
 
-/// 'training' is the nightly pass over the questions Rico failed to answer
+/// 'training' is the nightly pass over the questions MIVO failed to answer
 /// (see learning/training.service). It reasons about the same taxonomy the
 /// classifier does, so it rides the classifier's model chain rather than
 /// naming its own — one fewer env var to keep in step.
 ///
 /// 'simulate' is scripts/simulate-users.ts: the persona agents that play
-/// customers, and the judge that grades Rico's answers to them. Never on a
+/// customers, and the judge that grades MIVO's answers to them. Never on a
 /// customer's path, so it rides the same chain rather than earning its own.
 export type LlmPurpose = 'classify' | 'compose' | 'training' | 'simulate';
 
@@ -75,8 +75,8 @@ export function providerFor(purpose: LlmPurpose): ProviderConfig {
       models,
       headers: {
         // Both optional, both only for OpenRouter's own attribution pages.
-        'HTTP-Referer': process.env.OPENROUTER_SITE_URL || 'https://app.rico-go.com',
-        'X-Title': 'Rico',
+        'HTTP-Referer': process.env.OPENROUTER_SITE_URL || 'https://app.mivoksa.tech',
+        'X-Title': 'MIVO',
       },
     };
   }

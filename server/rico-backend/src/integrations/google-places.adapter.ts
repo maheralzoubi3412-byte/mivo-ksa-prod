@@ -211,7 +211,10 @@ async function callGoogle(endpoint: string, body: unknown): Promise<any[]> {
     throw new Error(`google_places_error:${response.status}:${text.slice(0, 200)}`);
   }
 
-  const data = await response.json();
+  // Typed at the parse site because response.json() is `unknown`. The places
+  // themselves stay `any` — mapPlace reads them field by field with its own
+  // checks, which is where the real validation is.
+  const data = (await response.json()) as { places?: any[] };
   return data.places || [];
 }
 
@@ -225,6 +228,7 @@ export async function searchText({
   radiusMeters,
   categorySlug,
   openNow = false,
+  minRating,
   includedType,
 }: {
   textQuery: string;
@@ -233,6 +237,7 @@ export async function searchText({
   radiusMeters: number;
   categorySlug: string;
   openNow?: boolean;
+  minRating?: number;
   includedType?: string;
 }): Promise<GooglePlaceResult[]> {
   const places = await callGoogle('searchText', {
@@ -246,6 +251,9 @@ export async function searchText({
     rankPreference: 'DISTANCE',
     languageCode: 'ar',
     ...(openNow ? { openNow: true } : {}),
+    // Google takes halves only, and rounds up; rounding down keeps the 4.2s
+    // for our own filter to judge.
+    ...(minRating ? { minRating: Math.floor(minRating * 2) / 2 } : {}),
     ...(includedType ? { includedType } : {}),
   });
   return places.map((p: any) => mapPlace(p, categorySlug));
@@ -298,6 +306,6 @@ export async function fetchPhotoUri(photoRef: string, maxWidthPx: number): Promi
     throw new Error(`google_photo_error:${response.status}:${text.slice(0, 200)}`);
   }
 
-  const data = await response.json();
+  const data = (await response.json()) as { photoUri?: unknown };
   return typeof data?.photoUri === 'string' ? data.photoUri : null;
 }

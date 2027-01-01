@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Patch, Post, UseGuards } from '@nestjs/common';
 import { CustomersService, toProfile } from './customers.service';
+import { AccountDeletionService } from './account-deletion.service';
 import { RegisterCustomerDto } from './dto/register-customer.dto';
 import { LoginCustomerDto } from './dto/login-customer.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
@@ -15,7 +16,10 @@ import { CustomerDocument } from './schemas/customer.schema';
 // with /auth (the owner/vendor dashboards' cookie-session login).
 @Controller('customer/auth')
 export class CustomersController {
-  constructor(private readonly customersService: CustomersService) {}
+  constructor(
+    private readonly customersService: CustomersService,
+    private readonly accountDeletionService: AccountDeletionService,
+  ) {}
 
   // Returns only "a code was emailed" — never a session. The token comes
   // from /verify-email, once the address is proven.
@@ -59,6 +63,19 @@ export class CustomersController {
   @Patch('me')
   updateProfile(@CurrentCustomer() customer: CustomerDocument, @Body() dto: UpdateCustomerProfileDto) {
     return this.customersService.updateProfile(customer, dto);
+  }
+
+  // App Store guideline 5.1.1(v): deletable from inside the app, in one
+  // call, with nothing to confirm by email afterwards. The app asks the
+  // question; by the time this runs the answer is yes.
+  //
+  // DELETE on the same path as GET/PATCH 'me' on purpose — it is the same
+  // resource, and a POST to /delete-account would invite a second, softer
+  // meaning for it.
+  @UseGuards(CustomerAuthGuard)
+  @Delete('me')
+  deleteAccount(@CurrentCustomer() customer: CustomerDocument) {
+    return this.accountDeletionService.deleteAccount(customer);
   }
 
   @UseGuards(CustomerAuthGuard)

@@ -39,7 +39,7 @@ describe('toCsv', () => {
   });
 
   it('leaves phone numbers and negative numbers alone', () => {
-    expect(csv('+962 79 123 4567')).toBe('+962 79 123 4567');
+    expect(csv('+966 55 123 4567')).toBe('+966 55 123 4567');
     expect(csv(-5)).toBe('-5');
     expect(csv('-5')).toBe('-5');
   });
@@ -55,12 +55,12 @@ describe('publicBaseUrl', () => {
   it('ignores the Host header in production', () => {
     process.env.NODE_ENV = 'production';
     delete process.env.APP_BASE_URL;
-    expect(publicBaseUrl(req)).toBe('https://app.rico-go.com');
+    expect(publicBaseUrl(req)).toBe('https://app.mivoksa.tech');
   });
 
   it('prefers APP_BASE_URL when set', () => {
-    process.env.APP_BASE_URL = 'https://staging.rico-go.com/';
-    expect(publicBaseUrl(req)).toBe('https://staging.rico-go.com');
+    process.env.APP_BASE_URL = 'https://staging.mivoksa.tech/';
+    expect(publicBaseUrl(req)).toBe('https://staging.mivoksa.tech');
   });
 });
 

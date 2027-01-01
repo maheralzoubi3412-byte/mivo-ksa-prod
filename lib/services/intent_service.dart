@@ -1,4 +1,5 @@
 import '../models/profession.dart';
+import '../models/search_conditions.dart';
 import 'arabic_normalizer.dart';
 import 'profession_catalog.dart';
 
@@ -64,6 +65,8 @@ class QueryIntent {
   final String? keyword;
   final String? area;
 
+  final SearchConditions conditions;
+
   QueryIntent({
     this.kind = IntentKind.place,
     required this.label,
@@ -76,7 +79,25 @@ class QueryIntent {
     this.orderItems = const [],
     this.keyword,
     this.area,
+    this.conditions = const SearchConditions(),
   });
+
+  /// نفس النية بمنطقة ثانية (منطقة بيته أو شغله)، أو بلا منطقة. أي حقل جديد
+  /// بهالصنف لازم ينضاف هون.
+  QueryIntent withArea(String? area) => QueryIntent(
+        kind: kind,
+        label: label,
+        rank: rank,
+        brandHint: brandHint,
+        slug: slug,
+        profession: profession,
+        referencedPosition: referencedPosition,
+        placeName: placeName,
+        orderItems: orderItems,
+        keyword: keyword,
+        area: area,
+        conditions: conditions,
+      );
 
   /// النص اللي يشوفه العميل: "مطعم مندي في النرجس" بدل "مطعم" لحالها،
   /// عشان رسالة "ما لقيت…" تقول اللي دوّرناه فعلاً.
@@ -87,7 +108,7 @@ class QueryIntent {
       ].join(' ');
 
   bool get wantsCheapest => rank == RankMode.cheapest;
-  bool get wantsOpenNow => rank == RankMode.openNow;
+  bool get wantsOpenNow => rank == RankMode.openNow || conditions.openNow;
 }
 
 class IntentService {
@@ -114,7 +135,8 @@ class IntentService {
     {
       'slug': 'supermarket',
       'label': 'سوبرماركت',
-      'words': 'سوبرماركت|بقالة|بقاله|هايبر|هايبرماركت',
+      // «سوبر ماركت» بمسافة هي الكتابة الأشيع، وما كانت تنفهم بلا خادم.
+      'words': 'سوبرماركت|سوبر ماركت|ماركت|بقالة|بقاله|هايبر|هايبرماركت|هايبر ماركت',
     },
     {
       'slug': 'fuel',
@@ -540,7 +562,9 @@ class IntentService {
   // (معيار ترتيب أو صيغة طلب) — وهذي قائمة مغلقة عمداً: "و" بادئة شائعة في
   // كلمات قائمة بذاتها (وين، وش، ورد، وصل) وقطعها عندها يخرّب المطابقة.
   static const String _newRequestAfterWaw =
-      r'(?:أرخص|ارخص|أقرب|اقرب|أفضل|افضل|أعلى|اعلى|أغلى|اغلى|وش|ايش|أيش|أبي|ابي|أبغى|ابغى|بدي|عايز)';
+      // أفعال الطلب كمان: «وتشوفلي…»، «ودلني على…»، «واطلبلي…» تبدأ طلباً جديداً.
+      r'(?:أرخص|ارخص|أقرب|اقرب|أفضل|افضل|أعلى|اعلى|أغلى|اغلى|وش|ايش|أيش|أبي|ابي|أبغى|ابغى|بدي|عايز'
+      r'|تشوف|شوف|دلني|دلّني|ورني|ورّني|دورلي|اطلب|قارن|اتصل|كمان)';
   static final RegExp _intentSeparator =
       RegExp('\\s+(?:و|أو)\\s+|\\s+و(?=$_newRequestAfterWaw)|،|,');
 
@@ -556,7 +580,7 @@ class IntentService {
   // مستخدم كتب "شو بتعمل" أفضل من صمت.
   //
   // الترتيب مهم: الأنماط الأخص أولاً والأعم آخراً — "يعطيك العافية" شكر مش
-  // تحية، و"شو بتعمل؟" سؤال عن ريكو مش تحية، و"بدي شي حلو" طلب اقتراح غامض
+  // تحية، و"شو بتعمل؟" سؤال عن التطبيق مش تحية، و"بدي شي حلو" طلب اقتراح غامض
   // مش مدح. أول نمط يطابق هو اللي بيرد.
   /// نمط الضيق الشديد وأذية النفس. يُفحص في مكانين: قبل نداء المصنّف عبر
   /// [distressReply] (رد الأمان ما يعتمد على شبكة ولا حدّ استخدام)، وأول
@@ -586,7 +610,7 @@ class IntentService {
   static final List<_ChatReply> _chatReplies = [
     // ضيق شديد أو كلام عن أذية النفس. أول القائمة لأن الخطأ هنا أغلى خطأ
     // في الملف: "مليت من حياتي" تطابق "مليت" في نمط المزاج الغامض تحت،
-    // فترد على إنسان بهذي الحالة بقائمة كافيهات. ريكو ما يعالج ولا ينصح
+    // فترد على إنسان بهذي الحالة بقائمة كافيهات. MIVO ما يعالج ولا ينصح
     // طبياً — يقول كلمة طيبة، ويحث على شخص قريب أو دكتور، ويعرض يلقى له
     // أقرب عيادة أو مستشفى إذا يبي. بلا قائمة خيارات وبلا سطر تشجيع.
     _distressReply,
@@ -626,18 +650,18 @@ class IntentService {
         'في أمان الله 🙌 أنا موجود وقت ما تحتاجني.',
       ],
     ),
-    // مين ريكو ووش يسوي
+    // مين «MIVO» وشو بيسوّي
     _ChatReply(
-      RegExp('مين انت|مين أنت|من انت|من أنت|انت مين|أنت مين|وش اسمك|شو اسمك|وش تسوي|وش تعمل|شو بتعمل|شو بتسوي|وش تقدر تسوي|وش تفهم|كيف تشتغل|وش فايدتك|وش وظيفتك|وش هو ريكو|شو هو ريكو|مين ريكو'),
+      RegExp('مين انت|مين أنت|من انت|من أنت|انت مين|أنت مين|وش اسمك|شو اسمك|وش تسوي|وش تعمل|شو بتعمل|شو بتسوي|وش تقدر تسوي|وش تفهم|كيف تشتغل|وش فايدتك|وش وظيفتك|(?:وش هو|شو هو|مين|شو هو تطبيق|وش هو تطبيق) (?:mivo|ميفو|مايفو|ريكو)'),
       [
-        'أنا ريكو 🤖 أساعدك تلقى أقرب مطاعم وكافيهات وصيدليات ومحلات حولك، وأوريك العروض والخصومات المتوفرة.\nجرّب تقول لي «أقرب مطعم» أو «وش العروض القريبة؟»',
+        'أنا MIVO 🤖 أساعدك تلقى أقرب مطاعم وكافيهات وصيدليات ومحلات حولك، وأوريك العروض والخصومات المتوفرة.\nجرّب تقول لي «أقرب مطعم» أو «وش العروض القريبة؟»',
       ],
     ),
     // مين سوّاك
     _ChatReply(
       RegExp('مين سواك|مين صممك|مين مطورك|من طورك|أي شركة|اي شركة|مين وراك'),
       [
-        'أنا ريكو، مساعد داخل تطبيق ريكو 🤖 شغلتي أدلّك على الأماكن والعروض القريبة منك.',
+        'أنا MIVO، مساعد داخل تطبيق MIVO 🤖 شغلتي أدلّك على الأماكن والعروض القريبة منك.',
       ],
     ),
     // كيف أستخدمك
@@ -654,7 +678,7 @@ class IntentService {
         'أتكلم عربي بس حالياً 🙂 اكتب لي طلبك بالعربي وأساعدك على طول.',
       ],
     ),
-    // توصيل/دفع — ريكو ما يوصّل وما يأخذ فلوس، لازم يكون الرد صريح بهذا
+    // توصيل/دفع — MIVO ما يوصّل وما يأخذ فلوس، لازم يكون الرد صريح بهذا
     _ChatReply(
       RegExp('توصلون|فيه توصيل|في توصيل|توصيل للبيت|تاخذون فلوس|تحاسبون|كيف أدفع|كيف ادفع|فيه دفع|تبيعون|مجاني|توصل لي|تطلب لي'),
       [
@@ -742,7 +766,7 @@ class IntentService {
     _ChatReply(
       RegExp('بياناتي|الخصوصية|خصوصية|تحفظ موقعي|تجمع معلومات|وين تروح معلوماتي'),
       [
-        'أستخدم موقعك بس عشان أطلّع لك الأقرب لك 🔒 ما أنشره ولا أستخدمه لغير هذا.',
+        'أستخدم موقعك بس عشان أطلّع لك الأقرب 🔒 ما أنشره ولا أستخدمه لغير هذا. وكل اللي أتذكره عنك محفوظ على جهازك، وتشوفه وتمسحه من شاشة «ذاكرتي».',
       ],
     ),
     // طوارئ — "طوارئ" نفسها كلمة مستشفى فتروح للبحث، وهذا للباقي
@@ -766,7 +790,7 @@ class IntentService {
         'ما أقدر أساعدك في هذي 🙂 بس أقدر أدلّك على أقرب مكان أو على العروض حولك.',
       ],
     ),
-    // دردشة عامة عن ريكو نفسه
+    // دردشة عامة عن MIVO نفسه
     _ChatReply(
       RegExp('كيف الجو معك|وش سويت|تحب تلعب|أحبك|احبك|تحبني|انت انسان|انت روبوت|أنت روبوت|تشتاق'),
       [
@@ -875,7 +899,7 @@ class IntentService {
     ),
     // تحية — الأعم، ولذلك آخر الترتيب
     _ChatReply(
-      RegExp('وعليكم السلام|السلام عليكم|سلام عليكم|هلا والله|هلا|هلاً|أهلين|اهلين|أهلا|اهلا|مرحبا|مرحباً|صباح الخير|صباح النور|مساء الخير|مساء النور|كيفك|كيف حالك|شخبارك|وش أخبارك|وش اخبارك|شلونك|وينك|يا ريكو|هاي|هلو'),
+      RegExp('وعليكم السلام|السلام عليكم|سلام عليكم|هلا والله|هلا|هلاً|أهلين|اهلين|أهلا|اهلا|مرحبا|مرحباً|صباح الخير|صباح النور|مساء الخير|مساء النور|كيفك|كيف حالك|شخبارك|وش أخبارك|وش اخبارك|شلونك|وينك|يا (?:mivo|ميفو|مايفو|ريكو)|هاي|هلو'),
       [
         'هلا والله 😄 وش تحب تطلب؟',
         'هلا فيك 👋 قل لي وش في بالك وأساعدك.',
@@ -889,7 +913,7 @@ class IntentService {
   /// أو كلمة استكمال لطلب سابق)؟ يُستخدم قبل اعتبار الرسالة تحية/دردشة عامة —
   /// رسالة متل "هلا، وين أقرب مطعم؟" فيها تحية وطلب حقيقي بنفس الوقت، ولازم
   /// تُعامل كطلب بحث لا كتحية فقط.
-  /// أسئلة الجو — صار ريكو يعرف الإجابة (انظر [WeatherService])، فما عادت
+  /// أسئلة الجو — صار MIVO يعرف الإجابة (انظر [WeatherService])، فما عادت
   /// تُعامل كسؤال خارج الخدمة كما كانت في [_chatReplies].
   static final RegExp _weatherQuestion = RegExp(
     'وش الجو|كيف الجو|شلون الجو|وش الطقس|كيف الطقس|شو الجو|'
@@ -928,9 +952,10 @@ class IntentService {
   /// الطلب» و«أكد لي إن المطعم فاتح» و«ارسل لي العروض» تروح للمصنّف كالعادة.
   static const Set<String> _confirmFillers = {
     'الطلب', 'طلبي', 'الطلبيه', 'طلبيتي', 'الاوردر', 'اوردر', 'order', 'my', 'the',
-    'لي', 'ياه', 'اياه', 'لو', 'سمحت', 'سمحتي', 'من', 'فضلك', 'بليز', 'please', 'plz',
+    'لي', 'ياه', 'اياه', 'لو', 'سمحت', 'سمحتي', 'فضلك', 'بليز', 'please', 'plz',
     'نعم', 'ايوه', 'ايوا', 'ايه', 'اي', 'اه', 'اكيد', 'تمام', 'اوكي', 'اوك', 'ok', 'okay', 'yes',
-    'يلا', 'يالله', 'يله', 'طيب', 'خلاص', 'زين', 'ماشي', 'حلو', 'ريكو', 'يا',
+    'يلا', 'يالله', 'يله', 'طيب', 'خلاص', 'زين', 'ماشي', 'حلو',
+    ..._addressing,
     'الحين', 'هسا', 'هسه', 'هلق', 'هلا', 'بسرعه', 'السله', 'سلتي',
     'هذا', 'هذي', 'هاد', 'هيك', 'كذا', 'بالله', 'والله',
     // "خلص اكد"، "بدي أأكد الطلب"، "ابعث الطلب للمحل"، "أكد عليه".
@@ -939,11 +964,19 @@ class IntentService {
   };
 
   /// موافقة مجرّدة: "تمام"، "نعم"، "اوكي". ليست أمر تأكيد بحد ذاتها — تصير
-  /// كذلك فقط حين يكون آخر رد لريكو سلّةً تنتظر التأكيد (انظر الشاشة).
+  /// كذلك فقط حين يكون آخر رد لـMIVO سلّةً تنتظر التأكيد (انظر الشاشة).
   static const Set<String> _bareYes = {
     'نعم', 'ايوه', 'ايوا', 'اي', 'ايه', 'اه', 'اكيد', 'تمام', 'اوكي', 'اوك', 'ok', 'okay', 'yes', 'موافق',
-    'ماشي', 'زين', 'طيب', 'يلا', 'يالله', 'حلو', 'خلاص', 'خلص', 'ريكو', 'يا', 'الحين', 'هيك', 'كذا',
+    'ماشي', 'زين', 'طيب', 'يلا', 'يالله', 'حلو', 'خلاص', 'خلص', 'الحين', 'هيك', 'كذا',
+    ..._addressing,
   };
+
+  /// مناداةُ المساعد باسمه، وكلماتُ الاسم مفردةً: «ايوه MIVO»، «يا MIVO
+  /// أكّد». تحيط بالموافقة ولا تحملها، فهي حشوٌ مقبول وسط الجملة —
+  /// لكنها وحدها نداءٌ لا جواب، ولهذا تُستثنى صراحةً في [isBareYes].
+  ///
+  /// «ريكو» و«دلني» بقيتا معها: اسمان قديمان، وما زال من يناديه بهما.
+  static const Set<String> _addressing = {'يا', 'mivo', 'ميفو', 'مايفو', 'ريكو', 'دلني'};
 
   /// هل الرسالة أمر تأكيد للطلب المفتوح وحده ("أكّد الطلب"، "تمام ثبّته")؟
   ///
@@ -1001,7 +1034,7 @@ class IntentService {
   static bool isBareYes(String text) {
     final words = normalizeArabic(text).split(' ').where((w) => w.isNotEmpty).toList();
     if (words.isEmpty || words.length > 4) return false;
-    return words.every(_bareYes.contains) && !words.every((w) => w == 'ريكو' || w == 'يا');
+    return words.every(_bareYes.contains) && !words.every(_addressing.contains);
   }
 
   static bool hasSearchSignal(String text, {String? lastCategorySlug}) {
@@ -1015,12 +1048,12 @@ class IntentService {
   }
 
   /// يكتشف إذا كانت رسالة بلا أي إشارة لمكان/عروض/مهنة (شرط hasSearchSignal
-  /// أعلاه) من أنواع الدردشة المعروفة (تحية، شكر، وداع، سؤال عن ريكو، طلب
+  /// أعلاه) من أنواع الدردشة المعروفة (تحية، شكر، وداع، سؤال عن MIVO، طلب
   /// مساعدة، شكوى، اقتراح غامض...). يرجع نص الرد المناسب، أو null إذا لم
   /// تُعرف الرسالة إطلاقاً (عندها تُعامل كطلب مكان غامض بالافتراض المعتاد في
   /// parse/parseMulti). التنويع ثابت لنفس النص حتى لا يتغير الرد كل مرة.
   /// سطور تشجيع تُضاف في نهاية كل رد دردشة — الهدف إن أي رسالة، حتى لو كانت
-  /// سؤال عن الخصوصية أو شكوى، تنتهي بدعوة يستخدم فيها ريكو بدل ما تنتهي
+  /// سؤال عن الخصوصية أو شكوى، تنتهي بدعوة يستخدم فيها MIVO بدل ما تنتهي
   /// بمعلومة جافة. التنويع عشان ما تتكرر نفس الجملة كل مرة.
   static const List<String> _ctaLines = [
     'قل لي وش تبي وأنا أدوّر لك عليه 👌',
@@ -1115,7 +1148,7 @@ class IntentService {
   }
 
   static RankMode _detectRank(String text) {
-    if (RegExp(r'مفتوح الحين|مفتوح الآن|مفتوح الان|فاتح الحين|فاتح الآن|فاتح الان').hasMatch(text)) {
+    if (RegExp(r'(?:مفتوح|مفتوحة|مفتوحه|فاتح|فاتحة|فاتحه) (?:الحين|الآن|الان|هلأ|هلا|هلق|هسا|هسه)').hasMatch(text)) {
       return RankMode.openNow;
     }
     if (RegExp(r'أرخص|ارخص|أوفر|اوفر|رخيص').hasMatch(text)) {
@@ -1205,12 +1238,52 @@ class IntentService {
       if (_matches(_dealsWords, fragment)) {
         intents.add(QueryIntent(kind: IntentKind.deals, label: 'العروض'));
       } else {
-        final intent = parse(fragment, lastCategorySlug: lastCategorySlug);
+        final intent = parse(fragment, lastCategorySlug: lastCategorySlug) ?? _sameKindAsBefore(fragment, intents);
         if (intent != null) intents.add(intent);
       }
     }
 
     return intents.take(_maxIntents).toList();
+  }
+
+  static final RegExp _nearestWord = _anyWordPattern(['أقرب', 'اقرب', 'الأقرب', 'الاقرب', 'بالأقرب', 'بالاقرب', 'بالآقرب']);
+
+  /// «أقرب سوبر ماركت وتشوف وين أرخص سعر»: جزء فيه رتبة بلا نوع محل هو نفس
+  /// المحل اللي قبله بالرسالة، بالرتبة الجديدة. بلا رتبة صريحة، أو بنفس
+  /// رتبة اللي قبله، مش طلب جديد.
+  static QueryIntent? _sameKindAsBefore(String fragment, List<QueryIntent> before) {
+    QueryIntent? previous;
+    for (final intent in before.reversed) {
+      if (intent.kind == IntentKind.place && intent.slug != null) {
+        previous = intent;
+        break;
+      }
+    }
+    if (previous == null) return null;
+    final rank = _detectRank(fragment);
+    final explicit = rank != RankMode.nearest || _nearestWord.hasMatch(fragment);
+    if (!explicit) return null;
+    if (before.any((i) => i.kind == IntentKind.place && i.slug == previous!.slug && i.rank == rank)) return null;
+    return byCategorySlug(previous.slug!, rank: rank);
+  }
+
+  static final Map<String, RegExp> _wholeWordPatternCache = {};
+
+  /// أطول كلمة فئة مكان مكتوبة كاملة بالنص، أو null. أضيق من [parse] عمداً:
+  /// يقرأ اسم محل («مخبز الصفدي») أو سؤالاً عن الماضي، وبداية كلمة وحدها
+  /// («اكلت» من «اكل») ما بتكفي هون.
+  static ({String slug, String label, String word})? placeCategoryIn(String text) {
+    ({String slug, String label, String word})? best;
+    for (final category in _categories) {
+      for (final word in (category['words'] as String).split('|')) {
+        if (word.length <= (best?.word.length ?? 0)) continue;
+        final pattern = _wholeWordPatternCache.putIfAbsent(word, () => _boundedPattern([word]));
+        if (_matches(pattern, text)) {
+          best = (slug: category['slug'] as String, label: category['label'] as String, word: word);
+        }
+      }
+    }
+    return best;
   }
 
   /// يبني QueryIntent من فئة معروفة (slug)، تستخدم لتحويل نتيجة تصنيف LLM
@@ -1222,6 +1295,7 @@ class IntentService {
     int? referencedPosition,
     String? keyword,
     String? area,
+    SearchConditions conditions = const SearchConditions(),
   }) {
     for (final category in _categories) {
       if (category['slug'] == slug) {
@@ -1233,6 +1307,7 @@ class IntentService {
           referencedPosition: referencedPosition,
           keyword: keyword,
           area: area,
+          conditions: conditions,
         );
       }
     }

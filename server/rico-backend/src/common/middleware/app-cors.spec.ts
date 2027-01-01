@@ -12,15 +12,15 @@ describe('isAllowedOrigin', () => {
   });
 
   it('allows the app host, where the dashboards and any web build are served', () => {
-    expect(isAllowedOrigin('https://app.rico-go.com')).toBe(true);
+    expect(isAllowedOrigin('https://app.mivoksa.tech')).toBe(true);
   });
 
   it('refuses any other site — it used to be able to spend a Groq call', () => {
     process.env.NODE_ENV = 'production';
     expect(isAllowedOrigin('https://evil.example')).toBe(false);
     // A near-miss on the real host is still another site.
-    expect(isAllowedOrigin('https://app.rico-go.com.evil.example')).toBe(false);
-    expect(isAllowedOrigin('http://app.rico-go.com')).toBe(false);
+    expect(isAllowedOrigin('https://app.mivoksa.tech.evil.example')).toBe(false);
+    expect(isAllowedOrigin('http://app.mivoksa.tech')).toBe(false);
   });
 
   it('allows localhost while developing, and not in production', () => {

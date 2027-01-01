@@ -1,10 +1,18 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsNumber, IsOptional, IsString, Length, Max, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsNumber, IsOptional, IsString, Length, Max, Min, ValidateNested } from 'class-validator';
 
 export class ComparedItemDto {
   @IsString()
   @Length(1, 80)
   name: string;
+
+  // «٢ حليب وجبنة»: the basket totals count it twice. Left out by older
+  // clients, which means one.
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(99)
+  quantity?: number;
 }
 
 // "قارن لي وين أرخص جبنة" reaches here as the product names straight off the

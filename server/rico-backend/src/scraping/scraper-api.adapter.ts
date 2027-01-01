@@ -4,12 +4,12 @@ import { CREDIT_COST, FETCH_TIMEOUT_MS, USER_AGENT } from './scraping.constants'
 ///
 /// ScraperAPI's headline feature is rotating IPs to get past blocks. We do not
 /// use it that way: `premium` stays off, robots.txt is checked before anything
-/// is requested (see robots.ts), and RicoBot identifies itself in the headers
+/// is requested (see robots.ts), and MivoBot identifies itself in the headers
 /// it forwards. What we want from the service is a reliable fetch with
 /// optional JavaScript rendering, because Gulf retailer sites are single-page
 /// apps whose offers are not in the delivered HTML.
 ///
-/// If a site blocks RicoBot, that is an answer. Turning the block off is a
+/// If a site blocks MivoBot, that is an answer. Turning the block off is a
 /// product decision nobody should be able to make by flipping a boolean here,
 /// which is why there is no boolean here to flip.
 

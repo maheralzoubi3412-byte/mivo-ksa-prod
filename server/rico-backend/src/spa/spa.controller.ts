@@ -51,4 +51,7 @@ export class SpaController {
   directory(@Res() res: Response) {
     res.sendFile(join(CLIENT_DIST, 'index.html'));
   }
+
+  // /privacy و/terms ليستا هنا عمداً: يخدمهما LegalController بـ HTML
+  // مُصيَّر على الخادم، لأن قشرة SPA الفارغة سبب رفض في المتجرين.
 }

@@ -5,7 +5,7 @@ export type ScrapeSourceDocument = HydratedDocument<ScrapeSource>;
 
 // A page we have been told to read offers from, tied to the business it
 // belongs to. Sources are added deliberately by the platform owner — there is
-// no discovery crawl, so Rico never wanders onto a site nobody chose.
+// no discovery crawl, so MIVO never wanders onto a site nobody chose.
 @Schema({ timestamps: true, collection: 'scrape_sources' })
 export class ScrapeSource {
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Business', required: true, index: true })

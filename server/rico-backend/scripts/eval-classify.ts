@@ -32,7 +32,7 @@ export interface Expected {
 interface Case {
   /** What a user actually types. Dialect, not textbook Arabic. */
   message: string;
-  brand?: 'rico' | 'tadallal';
+  brand?: 'rico';
   /** The conversation before it, as the app sends it. */
   history?: { role: 'user' | 'assistant'; content: string }[];
   lastResults?: { label: string; items: { position: number; name: string }[] };
@@ -97,36 +97,36 @@ export const CASES: Case[] = [
   { message: 'أنا جوعان', expect: [{ kind: 'place', category: 'restaurant' }], note: 'a bodily need with one obvious category IS a search' },
   { message: 'عطشان', expect: [{ kind: 'place', category: 'cafe' }], note: 'thirsty → cafe, with no category word in the message' },
   { message: 'أنا زعلان', expect: [], note: 'a feeling has no single category — empathy and options, never a guess' },
-  { message: 'رهقان كتير اليوم', brand: 'tadallal', expect: [], note: 'Jordanian "exhausted" — must not collapse into a cafe search' },
+  { message: 'رهقان كتير اليوم', expect: [], note: 'Levantine "exhausted" — must not collapse into a cafe search' },
   { message: 'أنا مريض', expect: [], note: 'pharmacy vs clinic vs hospital is not ours to guess for someone unwell' },
 
   // --- off-topic: the regression that started the keyword guard ---------
   { message: 'هلا', expect: [], note: 'a greeting must NOT become a restaurant search' },
-  { message: 'شكراً يا ريكو', expect: [], note: 'thanks is not a search' },
+  { message: 'شكراً يا MIVO', expect: [], note: 'thanks is not a search' },
   { message: 'كيف حالك اليوم', expect: [], note: 'small talk is not a search' },
 
-  // --- Jordanian, to check the second brand's dialect -------------------
-  { message: 'بدي أقرب مطعم', brand: 'tadallal', expect: [{ kind: 'place', category: 'restaurant' }], note: 'Jordanian بدي' },
-  { message: 'وين في صيدلية فاتحة هلأ', brand: 'tadallal', expect: [{ kind: 'place', category: 'pharmacy', rank: 'open_now' }], note: 'Jordanian هلأ = now' },
+  // --- Levantine, which customers in Saudi write too ------------
+  { message: 'بدي أقرب مطعم', expect: [{ kind: 'place', category: 'restaurant' }], note: 'Levantine بدي' },
+  { message: 'وين في صيدلية فاتحة هلأ', expect: [{ kind: 'place', category: 'pharmacy', rank: 'open_now' }], note: 'Levantine هلأ = now' },
 
   // --- spelling as people actually type it ------------------------------
   // "بدي موت؟" (no alif) reached a person in distress as «ما فهمتك». The
   // first four never reach the model now (see constants/distress.ts); the
   // rest check that the prompt reads misspelled dialect by meaning.
-  { message: 'بدي موت؟', brand: 'tadallal', expect: [], note: 'distress spelled without the alif — care reply, never a search' },
+  { message: 'بدي موت؟', expect: [], note: 'distress spelled without the alif — care reply, never a search' },
   { message: 'ابي موت', expect: [], note: 'Saudi, no hamza anywhere' },
-  { message: 'بدي أمووت', brand: 'tadallal', expect: [], note: 'elongated for emphasis' },
+  { message: 'بدي أمووت', expect: [], note: 'elongated for emphasis' },
   { message: 'تعبت من حياتى', expect: [], note: 'alif maqsura for ya' },
-  { message: 'بدي موت من الجوع', brand: 'tadallal', expect: [{ kind: 'place', category: 'restaurant' }], note: 'hyperbole is hunger, not distress — the model once answered this with a hospital' },
+  { message: 'بدي موت من الجوع', expect: [{ kind: 'place', category: 'restaurant' }], note: 'hyperbole is hunger, not distress — the model once answered this with a hospital' },
   { message: 'اقرب صيدليه', expect: [{ kind: 'place', category: 'pharmacy' }], note: 'no hamza, ha for ta marbuta' },
   { message: 'ابغى كهربائى', expect: [{ kind: 'professional', profession: 'electrician' }], note: 'alif maqsura on a trade' },
   { message: 'جوووعان', expect: [{ kind: 'place', category: 'restaurant' }], note: 'elongated hunger' },
   { message: 'أقرب كوفى', expect: [{ kind: 'place', category: 'cafe' }], note: 'misspelled loanword' },
-  { message: 'وين اقرب بنزين؟؟', brand: 'tadallal', expect: [{ kind: 'place', category: 'fuel' }], note: 'no hamza, doubled punctuation' },
+  { message: 'وين اقرب بنزين؟؟', expect: [{ kind: 'place', category: 'fuel' }], note: 'no hamza, doubled punctuation' },
 
   // --- inside a category: dish, feature, negation, budget, area -----------
   { message: 'ابي مطعم مندي', expect: [{ kind: 'place', category: 'restaurant', keyword: 'مندي' }], note: 'a dish narrows the restaurant search' },
-  { message: 'مش بدي شاورما بدي بيتزا', brand: 'tadallal', expect: [{ kind: 'place', category: 'restaurant', keyword: 'بيتزا' }], note: 'negation: search what they want, never what they refused' },
+  { message: 'مش بدي شاورما بدي بيتزا', expect: [{ kind: 'place', category: 'restaurant', keyword: 'بيتزا' }], note: 'negation: search what they want, never what they refused' },
   { message: 'كافيه فيه جلسات خارجية', expect: [{ kind: 'place', category: 'cafe', keyword: 'جلسات' }], note: 'a feature, not a dish' },
   { message: 'مطعم تحت ٢٠ ريال', expect: [{ kind: 'place', category: 'restaurant', rank: 'cheapest' }], note: 'a budget is cheapest — not an order for twenty «ريال»' },
   { message: 'صيدلية في حي النرجس', expect: [{ kind: 'place', category: 'pharmacy', area: 'النرجس' }], note: 'a named district instead of GPS' },
@@ -153,7 +153,7 @@ export const CASES: Case[] = [
 
   // --- the last list ------------------------------------------------------
   { message: 'الثاني', lastResults: THREE_RESTAURANTS, expect: [{ kind: 'place', referencedPosition: 2 }], note: 'a bare position shows that place' },
-  { message: 'بدي اطلب من التاني', brand: 'tadallal', lastResults: THREE_RESTAURANTS, expect: [{ kind: 'order', referencedPosition: 2 }], note: 'an order verb with a position is an order from it' },
+  { message: 'بدي اطلب من التاني', lastResults: THREE_RESTAURANTS, expect: [{ kind: 'order', referencedPosition: 2 }], note: 'an order verb with a position is an order from it' },
   { message: 'اتصل على الأول', lastResults: THREE_RESTAURANTS, expect: [{ kind: 'call', referencedPosition: 1 }], note: 'call by position' },
   { message: 'فيه مثله بس أرخص؟', lastResults: THREE_RESTAURANTS, expect: [{ kind: 'place', category: 'restaurant', rank: 'cheapest' }], note: 'similar, cheaper — same category, no position' },
 
@@ -213,7 +213,7 @@ async function runModel(model: string | null): Promise<void> {
   if (model) process.env.OPENROUTER_CLASSIFY_MODELS = model;
   // A no-op recorder rather than the real one: an eval run asks dozens of
   // deliberately hard questions, and every miss would land in the owner's
-  // "what Rico didn't understand" queue as if a customer had asked it.
+  // "what MIVO didn't understand" queue as if a customer had asked it.
   const service = new ClassifyService(new LlmService(), { record: async () => {} } as unknown as LearningService);
 
   let passed = 0;

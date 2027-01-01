@@ -19,7 +19,7 @@ const CACHE_TTL_MS = 60 * 60 * 1000;
 const cache = new Map<string, { rules: Rule[] | null; expiresAt: number }>();
 
 /// Parses the groups that apply to us: our own name first, falling back to the
-/// wildcard group. A site naming RicoBot explicitly means it, so that group
+/// wildcard group. A site naming MivoBot explicitly means it, so that group
 /// wins outright rather than merging with `*`.
 export function parseRobots(body: string, userAgent: string): Rule[] {
   const lines = body.split('\n').map((l) => l.replace(/#.*$/, '').trim());

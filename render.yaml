@@ -1,0 +1,41 @@
+# The backend on Render's free plan. Steps: "Deploy (Render)" in
+# server/rico-backend/README.md.
+services:
+  - type: web
+    name: mivo-backend
+    runtime: node
+    # Leaving this line out means a paid plan.
+    plan: free
+    # The closest region to Saudi Arabia. It cannot be changed later.
+    region: frankfurt
+    rootDir: server/rico-backend
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    domains:
+      - app.mivoksa.tech
+    envVars:
+      - key: NODE_VERSION
+        value: 24.24.0
+      - key: NODE_ENV
+        value: production
+      - key: APP_BASE_URL
+        value: https://app.mivoksa.tech
+      - key: RESEND_FROM_EMAIL
+        value: MIVO <no-reply@mivoksa.tech>
+      - key: SESSION_SECRET
+        generateValue: true
+      # Render asks for these once, when the service is created.
+      - key: MONGODB_URI
+        sync: false
+      - key: OWNER_EMAIL
+        sync: false
+      - key: OWNER_PASSWORD
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GOOGLE_PLACES_API_KEY
+        sync: false

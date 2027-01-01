@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES, shrinkImage } from './imageUpload';
 import ImportDialog from './ImportDialog';
 import { downloadCsv, productsToCsv } from './csv';
+import { CURRENCY, PRICE_STEP, priceText } from '../../currency';
 
 const PAGE_SIZE = 60;
 
@@ -140,6 +141,7 @@ export default function ProductsTab({
   const [page, setPage] = useState(1);
   const [shopCategories, setShopCategories] = useState([]);
   const [outOfStock, setOutOfStock] = useState(0);
+  const [withoutSize, setWithoutSize] = useState(0);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [stock, setStock] = useState(''); // '' | 'in' | 'out'
@@ -204,6 +206,7 @@ export default function ProductsTab({
     setPage(pageNumber);
     setShopCategories(data.categories || []);
     setOutOfStock(data.outOfStock ?? 0);
+    setWithoutSize(data.withoutSize ?? 0);
   }
 
   function openAdd(name = '') {
@@ -450,6 +453,14 @@ export default function ProductsTab({
           </div>
         </div>
 
+        {profile.sizedGoods && withoutSize > 0 && (
+          <div className="rounded-2xl bg-amber-50 text-amber-900 px-4 py-3 text-sm leading-relaxed">
+            <span className="font-bold">{withoutSize} {withoutSize === 1 ? 'صنف' : 'أصناف'} بلا وزن أو حجم.</span>{' '}
+            لما العميل يسأل «وين أرخص جبنة؟» MIVO يقارن بسعر الكيلو واللتر، والصنف اللي ما له وزن ما يطلع
+            له سعر كيلو. اكتب الوزن بالاسم («جبنة بيضاء ٥٠٠غ») أو بخانة «الحجم / الوزن».
+          </div>
+        )}
+
         {products === null && <p className="text-on-surface-variant">جاري التحميل...</p>}
         {products && products.length === 0 && (
           <div className="bg-surface-container-lowest rounded-3xl p-8 text-center">
@@ -514,9 +525,20 @@ export default function ProductsTab({
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <div className="flex items-baseline gap-2 min-w-0">
-                    <span className="text-lg font-extrabold text-primary">{p.finalPrice} ر.س</span>
+                    <span className="text-lg font-extrabold text-primary">{priceText(p.finalPrice)}</span>
                     {p.unit && <span className="text-xs text-on-surface-variant">/ {p.unit}</span>}
                     {p.finalPrice !== p.price && <span className="text-xs text-on-surface-variant line-through">{p.price}</span>}
+                    {p.unitPrice ? (
+                      <span className="text-xs text-on-surface-variant whitespace-nowrap">
+                        ({priceText(p.unitPrice.value)}/{p.unitPrice.per})
+                      </span>
+                    ) : (
+                      profile.sizedGoods && (
+                        <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 whitespace-nowrap">
+                          بلا وزن
+                        </span>
+                      )
+                    )}
                   </div>
                   <label className="flex items-center gap-2 text-xs font-semibold text-on-surface-variant">
                     {soldOut ? 'نفد' : 'متوفر'}
@@ -603,14 +625,19 @@ export default function ProductsTab({
 
               <Field label="الاسم">
                 <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputClass} />
+                {profile.sizedGoods && (
+                  <p className="text-xs text-on-surface-variant mt-1.5">
+                    اكتب الوزن أو الحجم بالاسم (مثل ٥٠٠غ، ١ لتر) أو بخانة «الحجم / الوزن» تحت، حتى يطلع سعرك بالكيلو بمقارنة MIVO.
+                  </p>
+                )}
               </Field>
 
               <div className="grid grid-cols-2 gap-3">
-                <Field label="السعر (ر.س)">
+                <Field label={`السعر (${CURRENCY})`}>
                   <input
                     type="number"
                     min={0}
-                    step="0.01"
+                    step={PRICE_STEP}
                     value={form.price}
                     onChange={(e) => setForm({ ...form, price: e.target.value })}
                     className={`${inputClass} font-bold`}

@@ -25,11 +25,14 @@ class RequestService {
   /// [clientRef] معرّف هذي المحاولة: إعادة الإرسال بعد مهلة (والخادم يمكن
   /// حفظ الطلب الأول فعلاً) ترسل نفسه، فيرجع الخادم نفس الطلب بدل طلب ثاني
   /// يجهّزه المحل مرتين.
-  Future<void> submitRequest({
+  /// [note] ملاحظة للمحل. يرجع true إذا الخادم أكّد إنه حفظها: نسخة خادم
+  /// أقدم بتتجاهل الحقل وبترد «تم»، وملاحظة حساسية ضايعة لازم العميل يعرف فيها.
+  Future<bool> submitRequest({
     required String businessId,
     required String token,
     required List<Map<String, dynamic>> items,
     String? clientRef,
+    String? note,
   }) async {
     http.Response response;
     try {
@@ -46,6 +49,7 @@ class RequestService {
               // يحدّد عملة كل سعر في الرد، واسم المرسل في إيميل المحل.
               'brand': Brand.slug,
               if (clientRef != null) 'clientRef': clientRef,
+              if (note != null) 'note': note,
             }),
           )
           .timeout(const Duration(seconds: 8));
@@ -68,6 +72,14 @@ class RequestService {
 
     if (response.statusCode != 200 && response.statusCode != 201) {
       throw RequestException('ما قدرت أرسل طلبك حالياً، حاول مرة ثانية.');
+    }
+
+    if (note == null) return true;
+    try {
+      final body = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      return body['customerNote'] == note;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -121,7 +133,30 @@ class RequestService {
       throw RequestException('ما قدرت أرسل تقييمك، تأكد من اتصالك وحاول مرة ثانية.');
     }
     if (response.statusCode == 401) throw RequestException('انتهت جلستك، سجّل دخولك من جديد.');
+    // 400 هنا يعني أن الخادم رفض نص التعليق (لغة مسيئة أو رقم تواصل)، وهو
+    // رفض يُصلحه المستخدم بتعديل كلامه — فرسالة "حاول مرة ثانية" العامة
+    // تجعله يعيد نفس التعليق للأبد. نعرض سبب الخادم كما هو.
+    if (response.statusCode == 400) {
+      throw RequestException(_serverMessage(response) ?? 'ما قدرت أرسل تقييمك، راجع نص تعليقك.');
+    }
     if (response.statusCode != 200) throw RequestException('ما قدرت أرسل تقييمك الحين، حاول مرة ثانية.');
+  }
+
+  /// الرسالة العربية الجاهزة التي يرسلها الخادم مع رفضه، إن وُجدت.
+  String? _serverMessage(http.Response response) {
+    if (response.body.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is Map<String, dynamic>) {
+        final message = decoded['message'];
+        if (message is String && message.trim().isNotEmpty) return message;
+        // ValidationPipe يرد بمصفوفة رسائل حين يرفض الحقل نفسه.
+        if (message is List && message.isNotEmpty) return message.first.toString();
+      }
+    } catch (_) {
+      // رد غير JSON — نرجع للرسالة العامة.
+    }
+    return null;
   }
 
   /// سجلّ طلبات العميل (GET /requests/mine) — الأحدث أولاً.

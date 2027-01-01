@@ -3,11 +3,15 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/deal.dart';
 import '../models/place_result.dart';
+import '../models/remembered_place.dart';
 import '../services/favorites_service.dart';
+import '../services/place_memory_service.dart';
+import '../services/visit_reminders.dart';
 import '../theme/app_theme.dart';
 import '../utils/dialer.dart';
 import 'place_photo.dart';
 import 'rico_surfaces.dart';
+import 'remembered_chip.dart';
 
 /// بطاقة نتيجة مكان داخل المحادثة — صورة المكان، ثم الاسم والعنوان، ثم وسوم
 /// البيانات المتوفرة فعلياً فقط (لا وسم لبيانات غير موجودة). النقر على
@@ -19,7 +23,10 @@ class PlaceResultCard extends StatefulWidget {
   final PlaceResult place;
   final int rank;
 
-  /// متوفر فقط للأنشطة الحقيقية في قاعدة ريكو (source == 'rico').
+  /// شو بيميّزه عن الباقي («الأقرب لك بينهم»)، أو null.
+  final String? reason;
+
+  /// متوفر فقط للأنشطة الحقيقية في قاعدة MIVO (source == 'rico').
   final VoidCallback? onViewCatalog;
 
   /// تُبلّغ الشاشة الأم بتغيّر حالة الحفظ — تحتاجها شاشة المفضّلة لتُسقط
@@ -30,6 +37,7 @@ class PlaceResultCard extends StatefulWidget {
     super.key,
     required this.place,
     required this.rank,
+    this.reason,
     this.onViewCatalog,
     this.onFavoriteChanged,
   });
@@ -64,14 +72,19 @@ class _PlaceResultCardState extends State<PlaceResultCard> {
   }
 
   Future<void> _openDirections() async {
-    final uri = Uri.parse(widget.place.directionsUrl);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final place = widget.place;
+    await VisitReminders.askOnce(context, place);
+    final uri = Uri.parse(place.directionsUrl);
+    if (await canLaunchUrl(uri) && await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      await PlaceMemoryService().remember(place, MemoryKind.directions);
     }
   }
 
   Future<void> _call() async {
-    final opened = await openDialer(widget.place.phone!);
+    final place = widget.place;
+    await VisitReminders.askOnce(context, place);
+    final opened = await openDialer(place.phone!);
+    if (opened) await PlaceMemoryService().remember(place, MemoryKind.called);
     if (opened || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('جهازك ما يقدر يتصل، الرقم: ${widget.place.phone}')),
@@ -124,10 +137,9 @@ class _PlaceResultCardState extends State<PlaceResultCard> {
                   Text(place.address, style: RicoText.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
                 ],
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
+                RememberedMetaRow(
+                  placeId: place.osmId,
+                  chips: [
                     if (place.distanceMeters != null) MetaChip(icon: Icons.near_me_rounded, label: place.distanceLabel),
                     if (place.ratingLabel != null)
                       MetaChip(
@@ -146,6 +158,17 @@ class _PlaceResultCardState extends State<PlaceResultCard> {
                       ),
                   ],
                 ),
+                if (widget.reason != null) ...[
+                  const SizedBox(height: 9),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.lightbulb_outline_rounded, size: 15, color: RicoColors.goldInk),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text(widget.reason!, style: RicoText.caption.copyWith(height: 1.5))),
+                    ],
+                  ),
+                ],
                 if (widget.onViewCatalog != null || hasPhone) ...[
                   const SizedBox(height: 11),
                   const Divider(color: RicoColors.hairline, height: 1),

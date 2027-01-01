@@ -19,7 +19,7 @@ Future<void> _openLink(BuildContext context, String url) async {
 
 /// عنوان القسم: يفرّق عروض الإنترنت عن عروض المحلات المسجّلة بنظرة. اللي
 /// فوقه ينطلب من التطبيق، واللي تحته رابط لموقع ثاني — خلطهم يخلّي العميل
-/// يتوقع إن ريكو يطلب له عرض ما يقدر عليه.
+/// يتوقع إن MIVO يطلب له عرض ما يقدر عليه.
 class _WebHeader extends StatelessWidget {
   final String title;
 

@@ -57,7 +57,7 @@ const SHOP_NOUNS = set([
 
 /** "اي مطعم", "اقرب صيدلية": a kind of shop, whichever is nearest. */
 const ANY_SHOP = set(['اي', 'أي', 'اقرب', 'any', 'ay', 'nearest', 'شي']);
-/** "اي" leaves the shop to Rico; "اقرب" asks to find one. */
+/** "اي" leaves the shop to MIVO; "اقرب" asks to find one. */
 const ANY_PICK = set(['اي', 'أي', 'any', 'ay', 'شي']);
 /** Words that describe a shop rather than name it ("سوبرماركت فاتح ٢٤ ساعة"). */
 const NOT_NAME = set(['فاتح', 'فاتحه', 'مفتوح', 'مفتوحه', 'قريب', 'قريبه', 'رخيص', 'نظيف', 'زين', 'حلو', 'كبير', 'جديد', 'بعيد', 'اليوم', 'هلا', 'الحين']);
@@ -70,7 +70,7 @@ const NEARBY_TAIL = set(['علي', 'مني', 'منا', 'منه', 'عندي']);
 const BRING = set(['توصل', 'توصللي', 'يوصل', 'يوصلي', 'تجيب', 'تجيبلي', 'تبعتلي', 'تبعت', 'تودي']);
 const WHERE = set(['وين', 'فين', 'wain', 'wen', 'wein', 'fen', 'where', 'دلني', 'دلوني', 'دورلي', 'دورلنا']);
 /** Greetings and politeness that can open an order ("مرحبا، من البيك…"). */
-const OPENERS = set(['مرحبا', 'هلا', 'السلام', 'عليكم', 'لو', 'تكرمت', 'سمحت', 'ممكن', 'ياريت', 'يا', 'ريت', 'ريكو', 'تدلل', 'please', 'pls', 'hi', 'hello', 'صباح', 'مساء', 'الخير', 'النور', 'طلبيتي', 'طلبي']);
+const OPENERS = set(['مرحبا', 'هلا', 'السلام', 'عليكم', 'لو', 'تكرمت', 'سمحت', 'ممكن', 'ياريت', 'يا', 'ريت', 'mivo', 'ميفو', 'مايفو', 'ريكو', 'please', 'pls', 'hi', 'hello', 'صباح', 'مساء', 'الخير', 'النور', 'طلبيتي', 'طلبي']);
 /** Kinds of shop typed in Latin letters ("mn mat3am"), as opposed to names
  * that happen to be food ("shawarma house"). */
 const LATIN_KINDS = set(['mat3am', 'ma6am', 'restaurant', 'supermarket', 'pharmacy', 'saydaliya', 'cafe', 'coffee', 'kofi', 'forn', 'bakery', 'florist', 'grocery', 'ba2ala', 'baqala']);
@@ -91,7 +91,7 @@ const STOP = set([
 const FILLER = set([
   'كلهم', 'كله', 'كلها', 'الكل', 'مرحبا', 'تكرمت', 'هات', 'بس', 'وبس', 'شي', 'زين', 'ممتاز', 'يسعدك', 'يسعدكم', 'نسيت',
   'والله', 'المهم', 'تمام', 'زيد', 'زيدلي', 'ضيف', 'ضيفلي', 'زياده', 'ايه', 'اه', 'ايوه', 'اكيد', 'yes', 'yeah',
-  'لي', 'لنا', 'الي', 'يعني', 'اممم', 'امم', 'ام', 'ياريت', 'يا', 'ريت', 'ريكو', 'تدلل', 'سمحت', 'بليز', 'الله', 'يخليك', 'هلا',
+  'لي', 'لنا', 'الي', 'يعني', 'اممم', 'امم', 'ام', 'ياريت', 'يا', 'ريت', 'mivo', 'ميفو', 'مايفو', 'ريكو', 'سمحت', 'بليز', 'الله', 'يخليك', 'هلا',
   'هلق', 'الحين', 'هسا', 'بسرعه', 'please', 'عشا', 'عشاء', 'غدا', 'غداء', 'فطور', 'شي', 'اغراض', 'غراض', 'مقاضي', 'pls', 'ضروري', 'ممكن', 'منه', 'منكم', 'توصيل', 'توصل', 'يوصل', 'me', 'for',
   'the', 'some', 'get', 'can', 'you', 'i', 'order', 'اوردر', 'طيب', 'اوكي', 'ok',
 ]);
@@ -100,7 +100,7 @@ const FILLER = set([
  * شاورما, as the classifier prompt has it. Units ("كيلو") stay in the name. */
 const COUNTERS = set(['وجبه', 'وجبات', 'حبه', 'حبات']);
 
-const NUMBERS: Map<string, number> = new Map(
+export const NUMBERS: Map<string, number> = new Map(
   Object.entries({
     واحد: 1, وحده: 1, اثنين: 2, تنتين: 2, ثنين: 2, ثنتين: 2, اتنين: 2, تنين: 2, ثلاث: 3, ثلاثه: 3, تلات: 3, تلاته: 3, اربع: 4, اربعه: 4, خمس: 5,
     خمسه: 5, ست: 6, سته: 6, سبع: 7, سبعه: 7, ثمان: 8, ثمانيه: 8, تمن: 8, تمنيه: 8, تسع: 9, تسعه: 9, عشر: 10, عشره: 10,
@@ -153,7 +153,7 @@ const BRANDS = ORDER_BRANDS.map((b) => fold(b).split(' ')).sort((a, b) => b.leng
 /** Things that turn a message into a complaint about an order already
  * placed — never a new one. */
 const COMPLAINT_RE = /(?:^|\s)(?:الغي|الغاء|استرجع|ارجع فلوسي|ارجعهن|ارجعه|ارجعها|ارجع|رجعلي|طلبي|طلبت|طلبيتي|وصلني بارد|وصلت بارده|تاخر|متاخر|ما وصل|الطلب اللي|اللي جاني|ناقص|اجاني الطلب|جاني الطلب|تاخر الطلب)(?=\s|$)/u;
-/** Asking about an order rather than placing it: its price, delivery time, or Rico's opinion. */
+/** Asking about an order rather than placing it: its price, delivery time, or MIVO's opinion. */
 /** A spending limit: "تحت ٢٠ ريال", "بأقل من 15", "بحدود ١٠ دنانير". The
  * folded text has Western digits and no hamza. Without this, "مطعم تحت ٢٠
  * ريال" parsed as an order from a shop called «مطعم تحت» for twenty «ريال». */
@@ -170,6 +170,15 @@ const QUESTION_RE = /(?:^|\s)(?:كم ياخذ|كم بياخذ|كم سعر|بكم
  * app answers those itself; nothing here should search for the shop. */
 export function isOrderComplaint(message: string, includeQuestions = true): boolean {
   return COMPLAINT_RE.test(fold(message)) || (includeQuestions && QUESTION_RE.test(fold(message)));
+}
+
+// A new request in the same breath ("الطلب ناقص، اطلبلي كمان واحد") is a
+// request. "اطلب"/"وصيلي" ask; "الطلب"/"وصل" only talk about the last one.
+const ASKS_AGAIN_RE = /(?:^|\s)و?(?:اطلب|بطلب|اطلبلي|اطلبيلي|وصيلي|وصي|وصلي|وصللي|جيب|جيبلي|جيبولي|ابعتلي|ابعثلي|ارسلي|ارسللي|جهزلي|زيد|زيدلي|ضيف|بدي|ابي|ابغي|ودي)(?=\s|$)/u;
+
+/** A complaint about an order already sent, with nothing new asked for. */
+export function isSentOrderComplaint(message: string): boolean {
+  return isOrderComplaint(message, false) && !ASKS_AGAIN_RE.test(fold(message));
 }
 
 interface Tokens {
@@ -198,7 +207,7 @@ function brandAt(folded: string[], i: number): number {
   return brandMatch(folded, i).length;
 }
 
-/** A known shop at [i]: from the shops Rico has (the registry, with its own
+/** A known shop at [i]: from the shops MIVO has (the registry, with its own
  * spelling of the name) or the fixed brand list. The longer match wins. */
 function brandMatch(folded: string[], i: number): { length: number; name: string | null } {
   let fixed = 0;
@@ -466,7 +475,7 @@ function parseShop(tok: Tokens, i: number, deps: OrderDeps): Shop | null {
   let brand = known.length;
   // "لولو هايبر", "كارفور سيتي مول": a branch name after the brand.
   while (brand && BRANCH_WORDS.has(folded[i + brand] ?? '')) brand++;
-  // A shop Rico has goes by the name it has on Rico, so the order finds it.
+  // A shop MIVO has goes by the name it has on MIVO, so the order finds it.
   if (brand) return { placeName: known.name && brand === known.length ? known.name : raw.slice(i, i + brand).join(' '), category: null, position: null, length: brand, kind: 'brand' };
 
   const bare = t.replace(/^ال/u, '');
@@ -586,9 +595,13 @@ export function parseOrder(message: string, deps: OrderDeps): ParsedOrder | null
     }
   }
   const wantAt = folded.findIndex((t) => WANTS.has(t));
-  // The first word that isn't a greeting or a "please".
+  // The first word that isn't a greeting, a "please", or the assistant's own
+  // name.
   let leadAt = 0;
-  while (leadAt < folded.length && (OPENERS.has(folded[leadAt]) || folded[leadAt] === 'و')) leadAt++;
+  while (leadAt < folded.length) {
+    if (OPENERS.has(folded[leadAt]) || folded[leadAt] === 'و') leadAt++;
+    else break;
+  }
   if (complaint && (verbAt < 0 || complaint.index < folded.slice(0, verbAt).join(' ').length)) return null;
   if (verbAt < 0 && QUESTION_RE.test(folded0)) return null;
   // A budget is a search filter, not a basket — unless they also said
@@ -682,8 +695,11 @@ export function parseOrder(message: string, deps: OrderDeps): ParsedOrder | null
     const listThenShop = fromAt > leadAt && (shop.kind === 'brand' || shop.kind === 'named');
     if (!(cue && (realShop || kindWithCount || anyShop)) && !opensWithFrom && !listThenShop) return null;
   }
-  // "وين اطلب منسف" asks where; it isn't the order.
-  if (folded.slice(0, fromAt).some((t) => WHERE.has(t))) return null;
+  // "وين اطلب منسف" asks where; it isn't the order. The scan starts after the
+  // openers, so addressing the app by name — "MIVO ابي اطلب من
+  // ماكدونالدز" — must not read as a where-question. A real where-word still sits at
+  // [leadAt] and still counts.
+  if (folded.slice(leadAt, fromAt).some((t) => WHERE.has(t))) return null;
 
   // The basket: what sits between the verb and "من", and what follows the shop
   // up to where a second request starts.

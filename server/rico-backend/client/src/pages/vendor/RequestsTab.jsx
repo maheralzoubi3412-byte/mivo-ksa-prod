@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Phone, User, Tag, Package, Search, MessageCircle, Store } from 'lucide-react';
 import { REQUEST_ITEM_TYPE_LABELS, REQUEST_STAGES } from './api';
+import { priceText } from '../../currency';
 
 const STAGE_BY_ID = Object.fromEntries(REQUEST_STAGES.map((s) => [s.id, s]));
 
@@ -110,7 +111,7 @@ export default function RequestsTab({ authedFetch, activeClaims = [] }) {
       <div>
         <h1 className="text-3xl font-extrabold">الطلبات</h1>
         <p className="text-on-surface-variant mt-1">
-          طلبات وصلتك من عملاء ريكو. حدّث حالة كل طلب ليعرف العميل وين وصل.
+          طلبات وصلتك من عملاء MIVO. حدّث حالة كل طلب ليعرف العميل وين وصل.
         </p>
       </div>
 
@@ -187,7 +188,7 @@ export default function RequestsTab({ authedFetch, activeClaims = [] }) {
                       <Phone className="w-3.5 h-3.5" /> {r.customerPhone}
                     </a>
                     <a
-                      href={whatsappLink(r.customerPhone, `مرحباً ${r.customerName}، بخصوص طلبك #${reference} عبر ريكو`)}
+                      href={whatsappLink(r.customerPhone, `مرحباً ${r.customerName}، بخصوص طلبك #${reference} عبر MIVO`)}
                       target="_blank"
                       rel="noreferrer"
                       className="flex items-center gap-1 text-primary font-semibold"
@@ -227,7 +228,7 @@ export default function RequestsTab({ authedFetch, activeClaims = [] }) {
                     </span>
                   </div>
                 ))}
-                {r.total > 0 && <div className="text-sm font-extrabold text-primary pt-1">الإجمالي: {r.total} ر.س</div>}
+                {r.total > 0 && <div className="text-sm font-extrabold text-primary pt-1">الإجمالي: {priceText(r.total)}</div>}
               </div>
 
               {r.rating && (
@@ -238,6 +239,12 @@ export default function RequestsTab({ authedFetch, activeClaims = [] }) {
                   </span>
                   {r.rating.comment && <span className="text-xs text-on-surface-variant mr-2">«{r.rating.comment}»</span>}
                 </div>
+              )}
+
+              {r.customerNote && (
+                <p className="rounded-xl border border-outline-variant bg-surface-container-high px-3 py-2 text-sm">
+                  ملاحظة العميل: <span className="font-bold text-on-surface">{r.customerNote}</span>
+                </p>
               )}
 
               {r.stage === 'cancelled' && CANCELLED_BY_LABELS[r.cancelledBy] && (

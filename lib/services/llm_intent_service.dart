@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../brand.dart';
 import '../models/customer_mood.dart';
+import '../models/search_conditions.dart';
 import '../models/voice_signals.dart';
 import 'intent_service.dart';
 
@@ -29,6 +30,12 @@ class ResolvedIntent {
   final String? keyword;
   final String? area;
 
+  final SearchConditions conditions;
+
+  /// مع rank == 'open_now': الترتيب اللي طلبه فوق شرط الفتح. النسخ القديمة
+  /// من التطبيق بتقرأ rank وحده، فالخادم بيحط فيه الشرط الأهم.
+  final String? sortBy;
+
   ResolvedIntent({
     required this.kind,
     this.category,
@@ -43,6 +50,8 @@ class ResolvedIntent {
     this.orderItems = const [],
     this.keyword,
     this.area,
+    this.conditions = const SearchConditions(),
+    this.sortBy,
   });
 
   QueryIntent? toQueryIntent() {
@@ -113,7 +122,7 @@ class ResolvedIntent {
       return IntentService.byProfessionSlug(slug, referencedPosition: referencedPosition);
     }
 
-    final rankMode = _rankFromString(rank);
+    final rankMode = _rankFromString(rank == 'open_now' && conditions.openNow ? sortBy ?? rank : rank);
 
     if (category == 'other') {
       if (customTagKey == null || customTagValue == null || label == null) return null;
@@ -123,8 +132,9 @@ class ResolvedIntent {
         brandHint: brandHint,
         keyword: keyword,
         area: area,
+        conditions: conditions,
         // نفس قيمة وسم OSM (مثل "hairdresser") تُستخدم كـcategorySlug عند
-        // البحث في قاعدة ريكو أولاً — تماماً كما تفعل الفئات الثابتة
+        // البحث في قاعدة MIVO أولاً — تماماً كما تفعل الفئات الثابتة
         // (restaurant/cafe/hotel...) — قبل السقوط لـOverpass إذا لم يوجد
         // نشاط مسجّل بهذه الفئة بعد.
         slug: customTagValue,
@@ -139,6 +149,7 @@ class ResolvedIntent {
       referencedPosition: referencedPosition,
       keyword: keyword,
       area: area,
+      conditions: conditions,
     );
   }
 
@@ -265,6 +276,8 @@ class LlmIntentService {
         placeName: map['placeName'] as String?,
         keyword: map['keyword'] as String?,
         area: map['area'] as String?,
+        conditions: SearchConditions.fromJson(map),
+        sortBy: map['sortBy'] as String?,
         orderItems: ((map['orderItems'] as List?) ?? [])
             .map((raw) {
               final item = raw as Map<String, dynamic>;

@@ -1,4 +1,4 @@
-// The shops and products Rico actually has, live in this process.
+// The shops and products MIVO actually has, live in this process.
 //
 // The agent corpus showed where the keyword fallback fails on orders: shop
 // names it has never seen ("مطعم تاج محل", "بقالة ابو احمد", "غاز العتيبي").
@@ -18,7 +18,7 @@ export interface KnownShop {
   name: string;
   /** Its category slug, when it has one ("restaurant", "pharmacy"…). */
   category: string | null;
-  /** Whether it has a menu on Rico — only these can actually take an order. */
+  /** Whether it has a menu on MIVO — only these can actually take an order. */
   hasMenu: boolean;
 }
 
@@ -137,7 +137,7 @@ class ShopRegistry {
     return null;
   }
 
-  /** Whether a folded word appears in some product name on Rico. */
+  /** Whether a folded word appears in some product name on MIVO. */
   isProductWord(word: string): boolean {
     return this.productWords.has(bare(word));
   }
