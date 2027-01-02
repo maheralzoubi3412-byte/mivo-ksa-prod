@@ -1,0 +1,88 @@
+name: rico_app
+description: "MIVO — مساعدك الذكي يدلّك على أقرب مكان وأفضل عرض حسب موقعك في السعودية"
+publish_to: 'none'
+version: 1.1.0+5
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  # 14.0.2 لا 14.1.x: الأحدث يتعارض مع flutter_secure_storage 9، وLocationSettings
+  # موجود في كليهما فالترقية من 12 قائمة كما هي.
+  geolocator: ^14.0.2
+  http: ^1.2.1
+  http_parser: ^4.0.2
+  url_launcher: ^6.2.6
+  shared_preferences: ^2.3.2
+  # يبقى على 6.x لنفس سبب cached_network_image: الإصدار 7 يطلب Dart 3.12.
+  record: ^6.2.1
+  path_provider: ^2.1.4
+  # يحفظ صور النتائج على القرص، فما تُطلب الصورة نفسها مرتين — هذا وحده
+  # يقطع أغلب تكلفة Place Photos، لأن نفس المحلات تتكرر في كل بحث بالمدينة.
+  # يبقى على 3.x: الإصدار 4 يطلب Dart 3.12 وهذا المشروع على Flutter 3.41.1
+  # (Dart 3.11). ترقية Flutter قرار منفصل — تمسّ CI وسلسلة البناء.
+  cached_network_image: ^3.4.1
+  # لإرفاق السيرة الذاتية ببطاقة صاحب المهنة: file_picker لملف PDF،
+  # وimage_picker للكاميرا والمعرض — لأن "السيرة الذاتية" عند أغلب أصحاب
+  # المهن ورقة يصوّرونها لا ملفاً يصدّرونه.
+  # يبقى على 8.x: الإصدار 13 يسحب win32 ^6 بينما flutter_secure_storage 9
+  # يثبّت win32 ^5، والخروج من ذلك يعني ترقية مخزن الرموز الآمن مجازفةً
+  # بترحيل رموز المستخدمين — ترقية تستحق قرارها واختبارها على جهاز.
+  file_picker: ^8.1.2
+  image_picker: ^1.1.2
+  # في dependencies لا dev_dependencies: له فئة Android تُسجَّل في
+  # GeneratedPluginRegistrant، وكإضافة تطوير كان الملف المولّد يختلف بين
+  # debug وrelease فينكسر بناء الإصدار أو يخرج بلا أي إضافة مسجّلة.
+  flutter_native_splash: ^2.4.7
+  flutter_secure_storage: ^9.2.4
+  flutter_local_notifications: ^22.1.0
+  timezone: ^0.11.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/icon/icon.png
+    - assets/icon/foreground.png
+
+  fonts:
+    - family: PlexArabic
+      fonts:
+        - asset: assets/fonts/IBMPlexSansArabic-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/IBMPlexSansArabic-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/IBMPlexSansArabic-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/IBMPlexSansArabic-Bold.ttf
+          weight: 700
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/icon.png"
+  adaptive_icon_background: "#006C35"
+  adaptive_icon_foreground: "assets/icon/foreground.png"
+  remove_alpha_ios: true
+  min_sdk_android: 21
+
+# شعار foreground.png أبيض، فخلفية الإطلاق تبقى بالأخضر السعودي لا بالعاجي
+# (كان الشعار ليصير غير مرئي عليه). الانتقال أخضر ← تطبيق فاتح مقصود.
+flutter_native_splash:
+  color: "#006C35"
+  image: assets/icon/foreground.png
+  android_12:
+    color: "#006C35"
+    image: assets/icon/foreground.png
+  android: true
+  ios: true
+  web: false
