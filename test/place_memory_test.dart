@@ -117,6 +117,11 @@ void main() {
     }
 
     test('كل جمل التقييم الحقيقية: ما ينلقط إلا السؤال الفعلي عن الماضي', () {
+      if (!Directory('server/rico-backend/scripts').existsSync()) {
+        markTestSkipped('مجلد الخادم غير موجود');
+        return;
+      }
+
       final caught = <String>{};
       var read = 0;
       for (final dir in ['agent-corpus', 'heldout-corpus']) {
